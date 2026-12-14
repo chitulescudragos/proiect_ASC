@@ -1,0 +1,63 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <aduna>:
+   0:	55                   	pushl %ebp
+   1:	89 e5                	movl %esp, %ebp
+   3:	8b 55 08             	movl 8(%ebp), %edx
+   6:	c7 02 00 00 00 00    	movl $0, (%edx)
+   c:	31 c9                	xorl %ecx, %ecx
+
+0000000e <termen>:
+   e:	3b 4d 0c             	cmpl 12(%ebp), %ecx
+  11:	7d 09                	jge gata
+  13:	8b 44 8d 10          	movl 0x10(%ebp,%ecx,4), %eax
+  17:	01 02                	addl %eax, (%edx)
+  19:	41                   	incl %ecx
+  1a:	eb f2                	jmp termen
+
+0000001c <gata>:
+  1c:	c9                   	leave
+  1d:	c3                   	ret
+
+0000001e <main>:
+  1e:	55                   	pushl %ebp
+  1f:	89 e5                	movl %esp, %ebp
+  21:	83 ec 04             	subl $4, %esp
+  24:	6a 03                	pushl $3
+  26:	6a 02                	pushl $2
+  28:	6a 01                	pushl $1
+  2a:	6a 03                	pushl $3
+  2c:	68 00 00 00 00       	pushl $s
+			2d: R_386_32	.bss
+  31:	e8 fc ff ff ff       	call aduna
+			32: R_386_PC32	aduna
+  36:	83 c4 14             	addl $0x14, %esp
+  39:	83 ec 04             	subl $4, %esp
+  3c:	6a 14                	pushl $0x14
+  3e:	6a 0a                	pushl $10
+  40:	6a 02                	pushl $2
+  42:	68 04 00 00 00       	pushl $s1
+			43: R_386_32	.bss
+  47:	e8 fc ff ff ff       	call aduna
+			48: R_386_PC32	aduna
+  4c:	83 c4 10             	addl $0x10, %esp
+  4f:	83 ec 04             	subl $4, %esp
+  52:	ff 35 04 00 00 00    	pushl s1
+			54: R_386_32	.bss
+  58:	ff 35 00 00 00 00    	pushl s
+			5a: R_386_32	.bss
+  5e:	68 00 00 00 00       	pushl $format
+			5f: R_386_32	.rodata
+  63:	e8 fc ff ff ff       	call printf
+			64: R_386_PC32	printf
+  68:	31 c0                	xorl %eax, %eax
+  6a:	c9                   	leave
+  6b:	c3                   	ret
+
+Contents of section .rodata (19 bytes):
+ 0000 73203d20 256c642c 20733120 3d20256c  s = %ld, s1 = %l
+ 0010 640a00                               d..
+
+Section .bss: 8 bytes (SHT_NOBITS)

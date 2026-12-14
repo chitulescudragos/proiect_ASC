@@ -1,0 +1,56 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	55                   	pushl %ebp
+   1:	89 e5                	movl %esp, %ebp
+   3:	ff 35 00 00 00 00    	pushl numar
+			5: R_386_32	.data
+   9:	68 0c 00 00 00       	pushl $format_long
+			a: R_386_32	.data
+   e:	e8 fc ff ff ff       	call printf
+			f: R_386_PC32	printf
+  13:	83 c4 08             	addl $8, %esp
+  16:	ff 35 00 00 00 00    	pushl numar
+			18: R_386_32	.data
+  1c:	68 29 00 00 00       	pushl $format_int
+			1d: R_386_32	.data
+  21:	e8 fc ff ff ff       	call printf
+			22: R_386_PC32	printf
+  26:	83 c4 08             	addl $8, %esp
+  29:	0f b7 05 04 00 00 00 	movzwl x, %eax
+			2c: R_386_32	.data
+  30:	0f b7 0d 06 00 00 00 	movzwl y, %ecx
+			33: R_386_32	.data
+  37:	8d 14 08             	leal (%eax,%ecx), %edx
+  3a:	83 ec 08             	subl $8, %esp
+  3d:	52                   	pushl %edx
+  3e:	51                   	pushl %ecx
+  3f:	50                   	pushl %eax
+  40:	68 45 00 00 00       	pushl $format_suma
+			41: R_386_32	.data
+  45:	e8 fc ff ff ff       	call printf
+			46: R_386_PC32	printf
+  4a:	83 c4 18             	addl $0x18, %esp
+  4d:	68 08 00 00 00       	pushl $nume
+			4e: R_386_32	.data
+  52:	68 69 00 00 00       	pushl $format_nume
+			53: R_386_32	.data
+  57:	e8 fc ff ff ff       	call printf
+			58: R_386_PC32	printf
+  5c:	31 c0                	xorl %eax, %eax
+  5e:	c9                   	leave
+  5f:	c3                   	ret
+
+Contents of section .data (155 bytes):
+ 0000 17000000 17000700 416e6100 4e756d61  ........Ana.Numa
+ 0010 72756c20 64652061 66697361 74206573  rul de afisat es
+ 0020 74653a20 256c640a 004e756d 6172756c  te: %ld..Numarul
+ 0030 20646520 61666973 61742065 7374653a   de afisat este:
+ 0040 2025640a 0053756d 61206e75 6d657265   %d..Suma numere
+ 0050 6c6f7220 25687520 73692025 68752065  lor %hu si %hu e
+ 0060 73746520 2568750a 004e756d 656c6520  ste %hu..Numele 
+ 0070 73747564 656e7475 6c756920 63752063  studentului cu c
+ 0080 6561206d 6169206d 61726520 6d656469  ea mai mare medi
+ 0090 65206573 74652025 730a00             e este %s..

@@ -1,0 +1,152 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <perfect>:
+   0:	55                   	pushl %ebp
+   1:	89 e5                	movl %esp, %ebp
+   3:	53                   	pushl %ebx
+   4:	83 7d 08 02          	cmpl $2, 8(%ebp)
+   8:	7c 33                	jl imperfect
+   a:	bb 01 00 00 00       	movl $1, %ebx
+   f:	b9 02 00 00 00       	movl $2, %ecx
+
+00000014 <pereche>:
+  14:	8b 45 08             	movl 8(%ebp), %eax
+  17:	31 d2                	xorl %edx, %edx
+  19:	f7 f1                	divl %ecx
+  1b:	39 c8                	cmpl %ecx, %eax
+  1d:	72 14                	jb compara
+  1f:	85 d2                	testl %edx, %edx
+  21:	75 0d                	jnz urmatorul
+  23:	01 cb                	addl %ecx, %ebx
+  25:	39 c8                	cmpl %ecx, %eax
+  27:	74 0a                	je compara
+  29:	01 c3                	addl %eax, %ebx
+  2b:	3b 5d 08             	cmpl 8(%ebp), %ebx
+  2e:	77 0d                	ja imperfect
+
+00000030 <urmatorul>:
+  30:	41                   	incl %ecx
+  31:	eb e1                	jmp pereche
+
+00000033 <compara>:
+  33:	31 c0                	xorl %eax, %eax
+  35:	3b 5d 08             	cmpl 8(%ebp), %ebx
+  38:	0f 94 c0             	sete %al
+  3b:	eb 02                	jmp gata
+
+0000003d <imperfect>:
+  3d:	31 c0                	xorl %eax, %eax
+
+0000003f <gata>:
+  3f:	5b                   	popl %ebx
+  40:	c9                   	leave
+  41:	c3                   	ret
+
+00000042 <main>:
+  42:	55                   	pushl %ebp
+  43:	89 e5                	movl %esp, %ebp
+  45:	53                   	pushl %ebx
+  46:	56                   	pushl %esi
+  47:	57                   	pushl %edi
+  48:	83 ec 04             	subl $4, %esp
+  4b:	31 db                	xorl %ebx, %ebx
+  4d:	68 00 00 00 00       	pushl $n
+			4e: R_386_32	.bss
+  52:	68 00 00 00 00       	pushl $citire
+			53: R_386_32	.rodata
+  57:	e8 fc ff ff ff       	call scanf
+			58: R_386_PC32	scanf
+  5c:	83 c4 08             	addl $8, %esp
+  5f:	83 f8 01             	cmpl $1, %eax
+  62:	0f 85 87 00 00 00    	jne invalid
+  68:	83 3d 00 00 00 00 00 	cmpl $0, n
+			6a: R_386_32	.bss
+  6f:	7c 7e                	jl invalid
+  71:	74 5e                	je scrie
+  73:	6a 04                	pushl $4
+  75:	ff 35 00 00 00 00    	pushl n
+			77: R_386_32	.bss
+  7b:	e8 fc ff ff ff       	call calloc
+			7c: R_386_PC32	calloc
+  80:	83 c4 08             	addl $8, %esp
+  83:	85 c0                	testl %eax, %eax
+  85:	74 68                	jz invalid
+  87:	89 c6                	movl %eax, %esi
+  89:	31 ff                	xorl %edi, %edi
+
+0000008b <citeste>:
+  8b:	8d 04 be             	leal (%esi,%edi,4), %eax
+  8e:	50                   	pushl %eax
+  8f:	68 00 00 00 00       	pushl $citire
+			90: R_386_32	.rodata
+  94:	e8 fc ff ff ff       	call scanf
+			95: R_386_PC32	scanf
+  99:	83 c4 08             	addl $8, %esp
+  9c:	83 f8 01             	cmpl $1, %eax
+  9f:	75 42                	jne vector_incomplet
+  a1:	47                   	incl %edi
+  a2:	3b 3d 00 00 00 00    	cmpl n, %edi
+			a4: R_386_32	.bss
+  a8:	7c e1                	jl citeste
+  aa:	31 ff                	xorl %edi, %edi
+
+000000ac <numara>:
+  ac:	83 ec 04             	subl $4, %esp
+  af:	ff 34 be             	pushl (%esi,%edi,4)
+  b2:	e8 fc ff ff ff       	call perfect
+			b3: R_386_PC32	perfect
+  b7:	83 c4 08             	addl $8, %esp
+  ba:	01 c3                	addl %eax, %ebx
+  bc:	47                   	incl %edi
+  bd:	3b 3d 00 00 00 00    	cmpl n, %edi
+			bf: R_386_32	.bss
+  c3:	7c e7                	jl numara
+  c5:	83 ec 04             	subl $4, %esp
+  c8:	56                   	pushl %esi
+  c9:	e8 fc ff ff ff       	call free
+			ca: R_386_PC32	free
+  ce:	83 c4 08             	addl $8, %esp
+
+000000d1 <scrie>:
+  d1:	53                   	pushl %ebx
+  d2:	68 04 00 00 00       	pushl $afisare
+			d3: R_386_32	.rodata
+  d7:	e8 fc ff ff ff       	call printf
+			d8: R_386_PC32	printf
+  dc:	83 c4 08             	addl $8, %esp
+  df:	31 c0                	xorl %eax, %eax
+  e1:	eb 21                	jmp sfarsit
+
+000000e3 <vector_incomplet>:
+  e3:	83 ec 04             	subl $4, %esp
+  e6:	56                   	pushl %esi
+  e7:	e8 fc ff ff ff       	call free
+			e8: R_386_PC32	free
+  ec:	83 c4 08             	addl $8, %esp
+
+000000ef <invalid>:
+  ef:	83 ec 04             	subl $4, %esp
+  f2:	68 09 00 00 00       	pushl $eroare
+			f3: R_386_32	.rodata
+  f7:	e8 fc ff ff ff       	call puts
+			f8: R_386_PC32	puts
+  fc:	83 c4 08             	addl $8, %esp
+  ff:	b8 01 00 00 00       	movl $1, %eax
+
+00000104 <sfarsit>:
+  104:	83 c4 04             	addl $4, %esp
+  107:	5f                   	popl %edi
+  108:	5e                   	popl %esi
+  109:	5b                   	popl %ebx
+  10a:	c9                   	leave
+  10b:	c3                   	ret
+
+Contents of section .rodata (50 bytes):
+ 0000 256c6400 256c640a 00446174 6520696e  %ld.%ld..Date in
+ 0010 76616c69 64652073 6175206d 656d6f72  valide sau memor
+ 0020 69652069 6e737566 69636965 6e74c483  ie insuficient..
+ 0030 2e00                                 ..
+
+Section .bss: 4 bytes (SHT_NOBITS)

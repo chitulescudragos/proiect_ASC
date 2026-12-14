@@ -1,0 +1,16 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	b8 7f 00 00 00       	movl $0x7f, %eax
+   5:	04 01                	addb $1, %al
+
+00000007 <dupa_127>:
+   7:	b8 ff 00 00 00       	movl $0xff, %eax
+   c:	04 01                	addb $1, %al
+
+0000000e <rezultat>:
+   e:	b8 01 00 00 00       	movl $1, %eax
+  13:	bb 00 00 00 00       	movl $0, %ebx
+  18:	cd 80                	int $0x80

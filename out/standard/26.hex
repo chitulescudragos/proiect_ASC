@@ -1,0 +1,47 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	a1 00 00 00 00       	movl x, %eax
+			1: R_386_32	.data
+   5:	31 d2                	xorl %edx, %edx
+   7:	f7 35 08 00 00 00    	divl saisprezece
+			9: R_386_32	.data
+   d:	89 c6                	movl %eax, %esi
+   f:	a1 04 00 00 00       	movl y, %eax
+			10: R_386_32	.data
+  14:	f7 25 08 00 00 00    	mull saisprezece
+			16: R_386_32	.data
+  1a:	01 c6                	addl %eax, %esi
+  1c:	8b 0d 00 00 00 00    	movl x, %ecx
+			1e: R_386_32	.data
+  22:	8b 15 04 00 00 00    	movl y, %edx
+			24: R_386_32	.data
+  28:	c1 e9 04             	shrl $4, %ecx
+  2b:	c1 e2 04             	shll $4, %edx
+  2e:	01 d1                	addl %edx, %ecx
+
+00000030 <compara>:
+  30:	39 ce                	cmpl %ecx, %esi
+  32:	75 07                	jne diferite
+  34:	b9 0c 00 00 00       	movl $bine, %ecx
+			35: R_386_32	.data
+  39:	eb 05                	jmp afiseaza
+
+0000003b <diferite>:
+  3b:	b9 11 00 00 00       	movl $rau, %ecx
+			3c: R_386_32	.data
+
+00000040 <afiseaza>:
+  40:	b8 04 00 00 00       	movl $4, %eax
+  45:	bb 01 00 00 00       	movl $1, %ebx
+  4a:	ba 05 00 00 00       	movl $lungime, %edx
+  4f:	cd 80                	int $0x80
+  51:	b8 01 00 00 00       	movl $1, %eax
+  56:	31 db                	xorl %ebx, %ebx
+  58:	cd 80                	int $0x80
+
+Contents of section .data (22 bytes):
+ 0000 63000000 07000000 10000000 50415353  c...........PASS
+ 0010 0a464149 4c0a                        .FAIL.

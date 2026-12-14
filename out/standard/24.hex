@@ -1,0 +1,55 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	31 f6                	xorl %esi, %esi
+
+00000002 <citeste>:
+   2:	b8 03 00 00 00       	movl $3, %eax
+   7:	31 db                	xorl %ebx, %ebx
+   9:	8d 8e 00 00 00 00    	leal s(%esi), %ecx
+			b: R_386_32	.bss
+   f:	ba 0c 00 00 00       	movl $lungime, %edx
+  14:	29 f2                	subl %esi, %edx
+  16:	cd 80                	int $0x80
+  18:	83 f8 fc             	cmpl $-4, %eax
+  1b:	74 e5                	je citeste
+  1d:	85 c0                	testl %eax, %eax
+  1f:	78 33                	js eroare
+  21:	74 07                	jz incepe_afisarea
+  23:	01 c6                	addl %eax, %esi
+  25:	83 fe 0c             	cmpl $lungime, %esi
+  28:	72 d8                	jb citeste
+
+0000002a <incepe_afisarea>:
+  2a:	b9 00 00 00 00       	movl $s, %ecx
+			2b: R_386_32	.bss
+  2f:	89 f2                	movl %esi, %edx
+  31:	85 d2                	testl %edx, %edx
+  33:	74 1b                	jz gata
+
+00000035 <scrie>:
+  35:	b8 04 00 00 00       	movl $4, %eax
+  3a:	bb 01 00 00 00       	movl $1, %ebx
+  3f:	cd 80                	int $0x80
+  41:	83 f8 fc             	cmpl $-4, %eax
+  44:	74 ef                	je scrie
+  46:	85 c0                	testl %eax, %eax
+  48:	7e 0a                	jle eroare
+  4a:	01 c1                	addl %eax, %ecx
+  4c:	29 c2                	subl %eax, %edx
+  4e:	75 e5                	jnz scrie
+
+00000050 <gata>:
+  50:	31 db                	xorl %ebx, %ebx
+  52:	eb 05                	jmp iesire
+
+00000054 <eroare>:
+  54:	bb 01 00 00 00       	movl $1, %ebx
+
+00000059 <iesire>:
+  59:	b8 01 00 00 00       	movl $1, %eax
+  5e:	cd 80                	int $0x80
+
+Section .bss: 12 bytes (SHT_NOBITS)

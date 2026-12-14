@@ -1,0 +1,103 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <entropy>:
+   0:	55                   	pushl %ebp
+   1:	89 e5                	movl %esp, %ebp
+   3:	56                   	pushl %esi
+   4:	57                   	pushl %edi
+   5:	83 ec 20             	subl $0x20, %esp
+   8:	8b 7d 08             	movl 8(%ebp), %edi
+   b:	85 ff                	testl %edi, %edi
+   d:	0f 84 9c 00 00 00    	jz invalid
+  13:	f3 0f 2c 75 0c       	cvttss2si 12(%ebp), %esi
+  18:	85 f6                	testl %esi, %esi
+  1a:	0f 8e 8f 00 00 00    	jle invalid
+  20:	f3 0f 2a c6          	cvtsi2ss %esi, %xmm0
+  24:	0f 2e 45 0c          	ucomiss 12(%ebp), %xmm0
+  28:	0f 85 81 00 00 00    	jne invalid
+  2e:	66 0f 57 c0          	xorpd %xmm0, %xmm0
+  32:	f2 0f 11 45 f0       	movsd %xmm0, -0x10(%ebp)
+  37:	f2 0f 11 45 e8       	movsd %xmm0, -0x18(%ebp)
+
+0000003c <eveniment>:
+  3c:	f3 0f 10 07          	movss (%edi), %xmm0
+  40:	0f 57 c9             	xorps %xmm1, %xmm1
+  43:	0f 2e c1             	ucomiss %xmm1, %xmm0
+  46:	72 67                	jb invalid
+  48:	74 3f                	je urmatorul
+  4a:	0f 2e 05 10 00 00 00 	ucomiss unu, %xmm0
+			4d: R_386_32	.data
+  51:	77 5c                	ja invalid
+  53:	f3 0f 5a c8          	cvtss2sd %xmm0, %xmm1
+  57:	f2 0f 58 4d e8       	addsd -0x18(%ebp), %xmm1
+  5c:	f2 0f 11 4d e8       	movsd %xmm1, -0x18(%ebp)
+  61:	f3 0f 11 04 24       	movss %xmm0, (%esp)
+  66:	e8 fc ff ff ff       	call log2f
+			67: R_386_PC32	log2f
+  6b:	d9 1c 24             	fstps (%esp)
+  6e:	f3 0f 5a 04 24       	cvtss2sd (%esp), %xmm0
+  73:	f3 0f 5a 0f          	cvtss2sd (%edi), %xmm1
+  77:	f2 0f 59 c1          	mulsd %xmm1, %xmm0
+  7b:	f2 0f 10 4d f0       	movsd -0x10(%ebp), %xmm1
+  80:	f2 0f 5c c8          	subsd %xmm0, %xmm1
+  84:	f2 0f 11 4d f0       	movsd %xmm1, -0x10(%ebp)
+
+00000089 <urmatorul>:
+  89:	83 c7 04             	addl $4, %edi
+  8c:	4e                   	decl %esi
+  8d:	75 ad                	jnz eveniment
+  8f:	f2 0f 10 45 e8       	movsd -0x18(%ebp), %xmm0
+  94:	66 0f 2e 05 14 00 00 	ucomisd suma_minima, %xmm0
+  9b:	00
+			98: R_386_32	.data
+  9c:	72 11                	jb invalid
+  9e:	66 0f 2e 05 1c 00 00 	ucomisd suma_maxima, %xmm0
+  a5:	00
+			a2: R_386_32	.data
+  a6:	77 07                	ja invalid
+  a8:	f2 0f 5a 45 f0       	cvtsd2ss -0x10(%ebp), %xmm0
+  ad:	eb 08                	jmp rezultat
+
+000000af <invalid>:
+  af:	f3 0f 10 05 24 00 00 	movss nan_float, %xmm0
+  b6:	00
+			b3: R_386_32	.data
+
+000000b7 <rezultat>:
+  b7:	f3 0f 11 04 24       	movss %xmm0, (%esp)
+  bc:	d9 04 24             	flds (%esp)
+  bf:	83 c4 20             	addl $0x20, %esp
+  c2:	5f                   	popl %edi
+  c3:	5e                   	popl %esi
+  c4:	5d                   	popl %ebp
+  c5:	c3                   	ret
+
+000000c6 <main>:
+  c6:	55                   	pushl %ebp
+  c7:	89 e5                	movl %esp, %ebp
+  c9:	b8 04 00 00 00       	movl $N, %eax
+  ce:	f3 0f 2a c0          	cvtsi2ss %eax, %xmm0
+  d2:	83 ec 04             	subl $4, %esp
+  d5:	f3 0f 11 04 24       	movss %xmm0, (%esp)
+  da:	68 00 00 00 00       	pushl $probabilitati
+			db: R_386_32	.data
+  df:	e8 fc ff ff ff       	call entropy
+			e0: R_386_PC32	entropy
+  e4:	83 c4 08             	addl $8, %esp
+  e7:	83 ec 18             	subl $0x18, %esp
+  ea:	dd 5c 24 04          	fstpl 4(%esp)
+  ee:	c7 04 24 28 00 00 00 	movl $format, (%esp)
+			f1: R_386_32	.data
+  f5:	e8 fc ff ff ff       	call printf
+			f6: R_386_PC32	printf
+  fa:	31 c0                	xorl %eax, %eax
+  fc:	c9                   	leave
+  fd:	c3                   	ret
+
+Contents of section .data (53 bytes):
+ 0000 0000003f 0000803e 0000803e 00000000  ...?...>...>....
+ 0010 0000803f e90b21e7 fdffef3f 0b7a6f0c  ...?..!....?.zo.
+ 0020 0100f03f 0000c07f 48203d20 25672062  ...?....H = %g b
+ 0030 6974690a 00                          iti..

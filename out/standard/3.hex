@@ -1,0 +1,23 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	0f b7 05 02 00 00 00 	movzwl x, %eax
+			3: R_386_32	.data
+   7:	03 05 08 00 00 00    	addl unitati, %eax
+			9: R_386_32	.data
+   d:	a3 00 00 00 00       	movl %eax, suma
+			e: R_386_32	.bss
+
+00000012 <rezultat>:
+  12:	b8 01 00 00 00       	movl $1, %eax
+  17:	bb 00 00 00 00       	movl $0, %ebx
+  1c:	cd 80                	int $0x80
+
+Contents of section .data (33 bytes):
+ 0000 01000f00 85ebbd41 01000000 08070605  .......A........
+ 0010 04030201 53747269 6e675374 72696e67  ....StringString
+ 0020 00                                   .
+
+Section .bss: 4 bytes (SHT_NOBITS)

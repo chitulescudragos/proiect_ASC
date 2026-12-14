@@ -1,0 +1,30 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	b9 00 00 00 00       	movl $0, %ecx
+   5:	c7 05 00 00 00 00 00 	movl $0, s
+   c:	00 00 00
+			7: R_386_32	.bss
+
+0000000f <etloop>:
+   f:	3b 0d 00 00 00 00    	cmpl n, %ecx
+			11: R_386_32	.data
+  15:	7d 09                	jge etexit
+  17:	01 0d 00 00 00 00    	addl %ecx, s
+			19: R_386_32	.bss
+  1d:	41                   	incl %ecx
+  1e:	eb ef                	jmp etloop
+
+00000020 <etexit>:
+
+00000020 <rezultat>:
+  20:	b8 01 00 00 00       	movl $1, %eax
+  25:	bb 00 00 00 00       	movl $0, %ebx
+  2a:	cd 80                	int $0x80
+
+Contents of section .data (4 bytes):
+ 0000 05000000                             ....
+
+Section .bss: 4 bytes (SHT_NOBITS)

@@ -1,0 +1,36 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	a1 00 00 00 00       	movl a, %eax
+			1: R_386_32	.data
+   5:	8b 1d 04 00 00 00    	movl b, %ebx
+			7: R_386_32	.data
+   b:	39 d8                	cmpl %ebx, %eax
+
+0000000d <decizie>:
+   d:	7d 0c                	jge a_mare
+   f:	b9 00 00 00 00       	movl $mai_mic, %ecx
+			10: R_386_32	.rodata
+  14:	ba 06 00 00 00       	movl $lungime_mic, %edx
+  19:	eb 0a                	jmp scrie
+
+0000001b <a_mare>:
+  1b:	b9 06 00 00 00       	movl $cel_putin_egal, %ecx
+			1c: R_386_32	.rodata
+  20:	ba 07 00 00 00       	movl $lungime_mare, %edx
+
+00000025 <scrie>:
+  25:	b8 04 00 00 00       	movl $4, %eax
+  2a:	bb 01 00 00 00       	movl $1, %ebx
+  2f:	cd 80                	int $0x80
+  31:	b8 01 00 00 00       	movl $1, %eax
+  36:	bb 00 00 00 00       	movl $0, %ebx
+  3b:	cd 80                	int $0x80
+
+Contents of section .data (8 bytes):
+ 0000 05000000 fdffffff                    ........
+
+Contents of section .rodata (13 bytes):
+ 0000 61203c20 620a6120 3e3d2062 0a        a < b.a >= b.

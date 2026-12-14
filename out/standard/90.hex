@@ -1,0 +1,38 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	55                   	pushl %ebp
+   1:	89 e5                	movl %esp, %ebp
+   3:	83 ec 08             	subl $8, %esp
+   6:	d9 05 00 00 00 00    	flds patrat
+			8: R_386_32	.data
+   c:	d9 1c 24             	fstps (%esp)
+   f:	e8 fc ff ff ff       	call sqrtf
+			10: R_386_PC32	sqrtf
+  14:	dd 1d 08 00 00 00    	fstpl radical
+			16: R_386_32	.data
+  1a:	d9 05 04 00 00 00    	flds exponent
+			1c: R_386_32	.data
+  20:	d9 1c 24             	fstps (%esp)
+  23:	e8 fc ff ff ff       	call expf
+			24: R_386_PC32	expf
+  28:	83 ec 20             	subl $0x20, %esp
+  2b:	dd 5c 24 0c          	fstpl 12(%esp)
+  2f:	dd 05 08 00 00 00    	fldl radical
+			31: R_386_32	.data
+  35:	dd 5c 24 04          	fstpl 4(%esp)
+  39:	c7 04 24 10 00 00 00 	movl $format, (%esp)
+			3c: R_386_32	.data
+  40:	e8 fc ff ff ff       	call printf
+			41: R_386_PC32	printf
+  45:	31 c0                	xorl %eax, %eax
+  47:	c9                   	leave
+  48:	c3                   	ret
+
+Contents of section .data (49 bytes):
+ 0000 00001041 0000803f 00000000 00000000  ...A...?........
+ 0010 73717274 66283929 203d2025 2e36662c  sqrtf(9) = %.6f,
+ 0020 20657870 66283129 203d2025 2e36660a   expf(1) = %.6f.
+ 0030 00                                   .

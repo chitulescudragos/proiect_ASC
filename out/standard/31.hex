@@ -1,0 +1,33 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	31 c0                	xorl %eax, %eax
+   2:	b9 07 00 00 00       	movl $lungime, %ecx
+   7:	e3 0f                	jecxz afiseaza
+
+00000009 <copiaza>:
+   9:	8a 91 ff ff ff ff    	movb (s-1)(%ecx), %dl
+			b: R_386_32	.data
+   f:	88 90 00 00 00 00    	movb %dl, t(%eax)
+			11: R_386_32	.bss
+  15:	40                   	incl %eax
+  16:	e2 f1                	loop copiaza
+
+00000018 <afiseaza>:
+  18:	c6 80 00 00 00 00 00 	movb $0, t(%eax)
+			1a: R_386_32	.bss
+  1f:	83 ec 08             	subl $8, %esp
+  22:	68 00 00 00 00       	pushl $t
+			23: R_386_32	.bss
+  27:	e8 fc ff ff ff       	call puts
+			28: R_386_PC32	puts
+  2c:	83 c4 0c             	addl $12, %esp
+  2f:	31 c0                	xorl %eax, %eax
+  31:	c3                   	ret
+
+Contents of section .data (8 bytes):
+ 0000 41424320 31323300                    ABC 123.
+
+Section .bss: 8 bytes (SHT_NOBITS)

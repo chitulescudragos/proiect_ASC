@@ -1,0 +1,45 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	a1 00 00 00 00       	movl v, %eax
+			1: R_386_32	.data
+   5:	ba 01 00 00 00       	movl $1, %edx
+   a:	b9 01 00 00 00       	movl $1, %ecx
+
+0000000f <urmatorul>:
+   f:	83 f9 08             	cmpl $n, %ecx
+  12:	73 1d                	jae rezultat
+  14:	39 04 8d 00 00 00 00 	cmpl %eax, v(,%ecx,4)
+			17: R_386_32	.data
+  1b:	7c 11                	jl avanseaza
+  1d:	74 0e                	je inca_o_aparitie
+  1f:	8b 04 8d 00 00 00 00 	movl v(,%ecx,4), %eax
+			22: R_386_32	.data
+  26:	ba 01 00 00 00       	movl $1, %edx
+  2b:	eb 01                	jmp avanseaza
+
+0000002d <inca_o_aparitie>:
+  2d:	42                   	incl %edx
+
+0000002e <avanseaza>:
+  2e:	41                   	incl %ecx
+  2f:	eb de                	jmp urmatorul
+
+00000031 <rezultat>:
+  31:	52                   	pushl %edx
+  32:	50                   	pushl %eax
+  33:	68 20 00 00 00       	pushl $format
+			34: R_386_32	.data
+  38:	e8 fc ff ff ff       	call printf
+			39: R_386_PC32	printf
+  3d:	83 c4 0c             	addl $12, %esp
+  40:	31 c0                	xorl %eax, %eax
+  42:	c3                   	ret
+
+Contents of section .data (60 bytes):
+ 0000 fcffffff 07000000 07000000 09000000  ................
+ 0010 fbffffff 09000000 03000000 09000000  ................
+ 0020 4d617869 6d203d20 25642c20 61706172  Maxim = %d, apar
+ 0030 69c89b69 69203d20 25750a00           i..ii = %u..

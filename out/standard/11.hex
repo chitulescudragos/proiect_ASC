@@ -1,0 +1,22 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	b8 0c 00 00 00       	movl $12, %eax
+   5:	bb 0a 00 00 00       	movl $10, %ebx
+   a:	89 c1                	movl %eax, %ecx
+   c:	f7 d1                	notl %ecx
+   e:	89 c2                	movl %eax, %edx
+  10:	09 da                	orl %ebx, %edx
+  12:	89 c6                	movl %eax, %esi
+  14:	31 de                	xorl %ebx, %esi
+  16:	85 d8                	testl %ebx, %eax
+
+00000018 <dupa_test>:
+  18:	21 d8                	andl %ebx, %eax
+
+0000001a <rezultat>:
+  1a:	b8 01 00 00 00       	movl $1, %eax
+  1f:	bb 00 00 00 00       	movl $0, %ebx
+  24:	cd 80                	int $0x80

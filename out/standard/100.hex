@@ -1,0 +1,72 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <g>:
+   0:	8b 44 24 04          	movl 4(%esp), %eax
+   4:	40                   	incl %eax
+   5:	c3                   	ret
+
+00000006 <f>:
+   6:	55                   	pushl %ebp
+   7:	89 e5                	movl %esp, %ebp
+   9:	83 ec 04             	subl $4, %esp
+   c:	ff 75 08             	pushl 8(%ebp)
+   f:	e8 fc ff ff ff       	call g
+			10: R_386_PC32	g
+  14:	01 c0                	addl %eax, %eax
+  16:	c9                   	leave
+  17:	c3                   	ret
+
+00000018 <main>:
+  18:	55                   	pushl %ebp
+  19:	89 e5                	movl %esp, %ebp
+  1b:	68 00 00 00 00       	pushl $x
+			1c: R_386_32	.bss
+  20:	68 00 00 00 00       	pushl $citire
+			21: R_386_32	.rodata
+  25:	e8 fc ff ff ff       	call scanf
+			26: R_386_PC32	scanf
+  2a:	83 c4 08             	addl $8, %esp
+  2d:	83 f8 01             	cmpl $1, %eax
+  30:	75 38                	jne invalid
+  32:	81 3d 00 00 00 00 ff 	cmpl $-0x40000001, x
+  39:	ff ff bf
+			34: R_386_32	.bss
+  3c:	7c 2c                	jl invalid
+  3e:	81 3d 00 00 00 00 fe 	cmpl $0x3ffffffe, x
+  45:	ff ff 3f
+			40: R_386_32	.bss
+  48:	7f 20                	jg invalid
+  4a:	83 ec 04             	subl $4, %esp
+  4d:	ff 35 00 00 00 00    	pushl x
+			4f: R_386_32	.bss
+  53:	e8 fc ff ff ff       	call f
+			54: R_386_PC32	f
+  58:	83 c4 08             	addl $8, %esp
+  5b:	50                   	pushl %eax
+  5c:	68 04 00 00 00       	pushl $afisare
+			5d: R_386_32	.rodata
+  61:	e8 fc ff ff ff       	call printf
+			62: R_386_PC32	printf
+  66:	31 c0                	xorl %eax, %eax
+  68:	c9                   	leave
+  69:	c3                   	ret
+
+0000006a <invalid>:
+  6a:	83 ec 04             	subl $4, %esp
+  6d:	68 09 00 00 00       	pushl $eroare
+			6e: R_386_32	.rodata
+  72:	e8 fc ff ff ff       	call puts
+			73: R_386_PC32	puts
+  77:	b8 01 00 00 00       	movl $1, %eax
+  7c:	c9                   	leave
+  7d:	c3                   	ret
+
+Contents of section .rodata (49 bytes):
+ 0000 256c6400 256c640a 00536520 63657265  %ld.%ld..Se cere
+ 0010 202d3130 37333734 31383235 203c3d20   -1073741825 <= 
+ 0020 78203c3d 20313037 33373431 3832322e  x <= 1073741822.
+ 0030 00                                   .
+
+Section .bss: 4 bytes (SHT_NOBITS)

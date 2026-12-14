@@ -1,0 +1,65 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <aduna>:
+   0:	8b 44 24 04          	movl 4(%esp), %eax
+   4:	03 44 24 08          	addl 8(%esp), %eax
+   8:	c3                   	ret
+
+00000009 <iteratie>:
+   9:	55                   	pushl %ebp
+   a:	89 e5                	movl %esp, %ebp
+   c:	8b 4d 08             	movl 8(%ebp), %ecx
+   f:	8b 55 0c             	movl 12(%ebp), %edx
+  12:	ff 32                	pushl (%edx)
+  14:	ff 31                	pushl (%ecx)
+  16:	e8 fc ff ff ff       	call aduna
+			17: R_386_PC32	aduna
+  1b:	8b 4d 08             	movl 8(%ebp), %ecx
+  1e:	8b 55 0c             	movl 12(%ebp), %edx
+  21:	ff 32                	pushl (%edx)
+  23:	8f 01                	popl (%ecx)
+  25:	89 02                	movl %eax, (%edx)
+  27:	c9                   	leave
+  28:	c3                   	ret
+
+00000029 <main>:
+  29:	55                   	pushl %ebp
+  2a:	89 e5                	movl %esp, %ebp
+  2c:	83 ec 14             	subl $0x14, %esp
+  2f:	56                   	pushl %esi
+  30:	c7 45 fc 05 00 00 00 	movl $5, n(%ebp)
+  37:	c7 45 f8 01 00 00 00 	movl $1, x(%ebp)
+  3e:	c7 45 f4 01 00 00 00 	movl $1, y(%ebp)
+  45:	be 02 00 00 00       	movl $2, %esi
+
+0000004a <pas>:
+  4a:	3b 75 fc             	cmpl n(%ebp), %esi
+  4d:	7d 13                	jge rezultat
+  4f:	8d 55 f4             	leal y(%ebp), %edx
+  52:	8d 4d f8             	leal x(%ebp), %ecx
+  55:	52                   	pushl %edx
+  56:	51                   	pushl %ecx
+  57:	e8 fc ff ff ff       	call iteratie
+			58: R_386_PC32	iteratie
+  5c:	83 c4 08             	addl $8, %esp
+  5f:	46                   	incl %esi
+  60:	eb e8                	jmp pas
+
+00000062 <rezultat>:
+  62:	8b 45 f4             	movl y(%ebp), %eax
+  65:	89 45 f0             	movl %eax, z(%ebp)
+  68:	ff 75 f0             	pushl z(%ebp)
+  6b:	68 00 00 00 00       	pushl $format
+			6c: R_386_32	.rodata
+  70:	e8 fc ff ff ff       	call printf
+			71: R_386_PC32	printf
+  75:	83 c4 08             	addl $8, %esp
+  78:	5e                   	popl %esi
+  79:	31 c0                	xorl %eax, %eax
+  7b:	c9                   	leave
+  7c:	c3                   	ret
+
+Contents of section .rodata (9 bytes):
+ 0000 7a203d20 256c640a 00                 z = %ld..

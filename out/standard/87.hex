@@ -1,0 +1,136 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	55                   	pushl %ebp
+   1:	89 e5                	movl %esp, %ebp
+   3:	53                   	pushl %ebx
+   4:	56                   	pushl %esi
+   5:	57                   	pushl %edi
+   6:	68 44 06 00 00       	pushl $m
+			7: R_386_32	.bss
+   b:	68 40 06 00 00       	pushl $n
+			c: R_386_32	.bss
+  10:	68 00 00 00 00       	pushl $pereche
+			11: R_386_32	.rodata
+  15:	e8 fc ff ff ff       	call scanf
+			16: R_386_PC32	scanf
+  1a:	83 c4 0c             	addl $12, %esp
+  1d:	83 f8 02             	cmpl $2, %eax
+  20:	0f 85 fc 00 00 00    	jne eroare
+  26:	83 3d 40 06 00 00 14 	cmpl $MAX_N, n
+			28: R_386_32	.bss
+  2d:	0f 87 ef 00 00 00    	ja eroare
+  33:	8b 35 44 06 00 00    	movl m, %esi
+			35: R_386_32	.bss
+  39:	85 f6                	testl %esi, %esi
+  3b:	0f 88 e1 00 00 00    	js eroare
+
+00000041 <citeste_muchie>:
+  41:	85 f6                	testl %esi, %esi
+  43:	74 76                	jz afiseaza_matrice
+  45:	68 4c 06 00 00       	pushl $v
+			46: R_386_32	.bss
+  4a:	68 48 06 00 00       	pushl $u
+			4b: R_386_32	.bss
+  4f:	68 00 00 00 00       	pushl $pereche
+			50: R_386_32	.rodata
+  54:	e8 fc ff ff ff       	call scanf
+			55: R_386_PC32	scanf
+  59:	83 c4 0c             	addl $12, %esp
+  5c:	83 f8 02             	cmpl $2, %eax
+  5f:	0f 85 bd 00 00 00    	jne eroare
+  65:	a1 48 06 00 00       	movl u, %eax
+			66: R_386_32	.bss
+  6a:	8b 15 4c 06 00 00    	movl v, %edx
+			6c: R_386_32	.bss
+  70:	3b 05 40 06 00 00    	cmpl n, %eax
+			72: R_386_32	.bss
+  76:	0f 83 a6 00 00 00    	jae eroare
+  7c:	3b 15 40 06 00 00    	cmpl n, %edx
+			7e: R_386_32	.bss
+  82:	0f 83 9a 00 00 00    	jae eroare
+  88:	0f af 05 40 06 00 00 	imull n, %eax
+			8b: R_386_32	.bss
+  8f:	03 05 4c 06 00 00    	addl v, %eax
+			91: R_386_32	.bss
+  95:	c7 04 85 00 00 00 00 	movl $1, matrice(,%eax,4)
+  9c:	01 00 00 00
+			98: R_386_32	.bss
+  a0:	0f af 15 40 06 00 00 	imull n, %edx
+			a3: R_386_32	.bss
+  a7:	03 15 48 06 00 00    	addl u, %edx
+			a9: R_386_32	.bss
+  ad:	c7 04 95 00 00 00 00 	movl $1, matrice(,%edx,4)
+  b4:	01 00 00 00
+			b0: R_386_32	.bss
+  b8:	4e                   	decl %esi
+  b9:	eb 86                	jmp citeste_muchie
+
+000000bb <afiseaza_matrice>:
+  bb:	31 f6                	xorl %esi, %esi
+
+000000bd <linie>:
+  bd:	3b 35 40 06 00 00    	cmpl n, %esi
+			bf: R_386_32	.bss
+  c3:	74 64                	je gata
+  c5:	31 ff                	xorl %edi, %edi
+
+000000c7 <coloana>:
+  c7:	89 f0                	movl %esi, %eax
+  c9:	0f af 05 40 06 00 00 	imull n, %eax
+			cc: R_386_32	.bss
+  d0:	01 f8                	addl %edi, %eax
+  d2:	ba 08 00 00 00       	movl $primul, %edx
+			d3: R_386_32	.rodata
+  d7:	85 ff                	testl %edi, %edi
+  d9:	74 05                	jz afiseaza_element
+  db:	ba 0c 00 00 00       	movl $urmatorul, %edx
+			dc: R_386_32	.rodata
+
+000000e0 <afiseaza_element>:
+  e0:	83 ec 04             	subl $4, %esp
+  e3:	ff 34 85 00 00 00 00 	pushl matrice(,%eax,4)
+			e6: R_386_32	.bss
+  ea:	52                   	pushl %edx
+  eb:	e8 fc ff ff ff       	call printf
+			ec: R_386_PC32	printf
+  f0:	83 c4 0c             	addl $12, %esp
+  f3:	47                   	incl %edi
+  f4:	3b 3d 40 06 00 00    	cmpl n, %edi
+			f6: R_386_32	.bss
+  fa:	72 cb                	jb coloana
+  fc:	83 ec 08             	subl $8, %esp
+  ff:	6a 00                	pushl $0
+  101:	e8 fc ff ff ff       	call fflush
+			102: R_386_PC32	fflush
+  106:	83 c4 0c             	addl $12, %esp
+  109:	b8 04 00 00 00       	movl $4, %eax
+  10e:	bb 01 00 00 00       	movl $1, %ebx
+  113:	b9 11 00 00 00       	movl $linie_noua, %ecx
+			114: R_386_32	.rodata
+  118:	ba 01 00 00 00       	movl $1, %edx
+  11d:	cd 80                	int $0x80
+  11f:	46                   	incl %esi
+  120:	eb 9b                	jmp linie
+
+00000122 <eroare>:
+  122:	b8 01 00 00 00       	movl $1, %eax
+  127:	eb 02                	jmp iesire
+
+00000129 <gata>:
+  129:	31 c0                	xorl %eax, %eax
+
+0000012b <iesire>:
+  12b:	5f                   	popl %edi
+  12c:	5e                   	popl %esi
+  12d:	5b                   	popl %ebx
+  12e:	c9                   	leave
+  12f:	c3                   	ret
+
+Contents of section .rodata (18 bytes):
+ 0000 256c6420 256c6400 256c6400 20256c64  %ld %ld.%ld. %ld
+ 0010 000a                                 ..
+
+Section .bss: 1616 bytes (SHT_NOBITS)

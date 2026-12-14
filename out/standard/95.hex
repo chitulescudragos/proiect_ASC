@@ -1,0 +1,69 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <perfect>:
+   0:	55                   	pushl %ebp
+   1:	89 e5                	movl %esp, %ebp
+   3:	53                   	pushl %ebx
+   4:	56                   	pushl %esi
+   5:	31 c0                	xorl %eax, %eax
+   7:	8b 75 08             	movl 8(%ebp), %esi
+   a:	83 fe 02             	cmpl $2, %esi
+   d:	7c 28                	jl gata
+   f:	d1 ee                	shrl $1, %esi
+  11:	31 db                	xorl %ebx, %ebx
+  13:	b9 01 00 00 00       	movl $1, %ecx
+
+00000018 <incearca_divizor>:
+  18:	8b 45 08             	movl 8(%ebp), %eax
+  1b:	31 d2                	xorl %edx, %edx
+  1d:	f7 f1                	divl %ecx
+  1f:	85 d2                	testl %edx, %edx
+  21:	75 07                	jnz urmatorul
+  23:	01 cb                	addl %ecx, %ebx
+  25:	3b 5d 08             	cmpl 8(%ebp), %ebx
+  28:	77 05                	ja compara
+
+0000002a <urmatorul>:
+  2a:	41                   	incl %ecx
+  2b:	39 f1                	cmpl %esi, %ecx
+  2d:	76 e9                	jbe incearca_divizor
+
+0000002f <compara>:
+  2f:	31 c0                	xorl %eax, %eax
+  31:	3b 5d 08             	cmpl 8(%ebp), %ebx
+  34:	0f 94 c0             	sete %al
+
+00000037 <gata>:
+  37:	5e                   	popl %esi
+  38:	5b                   	popl %ebx
+  39:	c9                   	leave
+  3a:	c3                   	ret
+
+0000003b <main>:
+  3b:	55                   	pushl %ebp
+  3c:	89 e5                	movl %esp, %ebp
+  3e:	83 ec 04             	subl $4, %esp
+  41:	ff 35 00 00 00 00    	pushl x
+			43: R_386_32	.data
+  47:	e8 fc ff ff ff       	call perfect
+			48: R_386_PC32	perfect
+  4c:	83 ec 04             	subl $4, %esp
+  4f:	50                   	pushl %eax
+  50:	ff 35 00 00 00 00    	pushl x
+			52: R_386_32	.data
+  56:	68 00 00 00 00       	pushl $format
+			57: R_386_32	.rodata
+  5b:	e8 fc ff ff ff       	call printf
+			5c: R_386_PC32	printf
+  60:	31 c0                	xorl %eax, %eax
+  62:	c9                   	leave
+  63:	c3                   	ret
+
+Contents of section .data (4 bytes):
+ 0000 1c000000                             ....
+
+Contents of section .rodata (19 bytes):
+ 0000 70657266 65637428 256c6429 203d2025  perfect(%ld) = %
+ 0010 640a00                               d..

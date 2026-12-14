@@ -1,0 +1,111 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	53                   	pushl %ebx
+   1:	56                   	pushl %esi
+   2:	57                   	pushl %edi
+   3:	83 ec 08             	subl $8, %esp
+   6:	68 00 00 00 00       	pushl $n
+			7: R_386_32	.bss
+   b:	68 00 00 00 00       	pushl $citire
+			c: R_386_32	.rodata
+  10:	e8 fc ff ff ff       	call scanf
+			11: R_386_PC32	scanf
+  15:	83 c4 10             	addl $0x10, %esp
+  18:	83 f8 01             	cmpl $1, %eax
+  1b:	0f 85 9c 00 00 00    	jne invalid
+  21:	83 3d 00 00 00 00 11 	cmpl $0x11, n
+			23: R_386_32	.bss
+  28:	0f 87 8f 00 00 00    	ja invalid
+  2e:	31 f6                	xorl %esi, %esi
+
+00000030 <rand>:
+  30:	b8 50 f4 ba 00       	movl $D, %eax
+  35:	31 d2                	xorl %edx, %edx
+  37:	8d 4e 01             	leal 1(%esi), %ecx
+  3a:	f7 f1                	divl %ecx
+  3c:	89 04 b5 04 00 00 00 	movl %eax, a(,%esi,4)
+			3f: R_386_32	.bss
+  43:	89 f1                	movl %esi, %ecx
+  45:	e3 1a                	jecxz rand_gata
+
+00000047 <diferenta>:
+  47:	8b 04 8d 00 00 00 00 	movl (a-4)(,%ecx,4), %eax
+			4a: R_386_32	.bss
+  4e:	2b 04 8d 04 00 00 00 	subl a(,%ecx,4), %eax
+			51: R_386_32	.bss
+  55:	0f af c1             	imull %ecx, %eax
+  58:	89 04 8d 00 00 00 00 	movl %eax, (a-4)(,%ecx,4)
+			5b: R_386_32	.bss
+  5f:	e2 e6                	loop diferenta
+
+00000061 <rand_gata>:
+  61:	46                   	incl %esi
+  62:	3b 35 00 00 00 00    	cmpl n, %esi
+			64: R_386_32	.bss
+  68:	76 c6                	jbe rand
+  6a:	8b 3d 04 00 00 00    	movl a, %edi
+			6c: R_386_32	.bss
+  70:	83 3d 00 00 00 00 01 	cmpl $1, n
+			72: R_386_32	.bss
+  77:	75 02                	jne simplifica
+  79:	f7 df                	negl %edi
+
+0000007b <simplifica>:
+  7b:	89 f8                	movl %edi, %eax
+  7d:	85 c0                	testl %eax, %eax
+  7f:	79 02                	jns pozitiv
+  81:	f7 d8                	negl %eax
+
+00000083 <pozitiv>:
+  83:	b9 50 f4 ba 00       	movl $D, %ecx
+
+00000088 <euclid>:
+  88:	31 d2                	xorl %edx, %edx
+  8a:	f7 f1                	divl %ecx
+  8c:	89 c8                	movl %ecx, %eax
+  8e:	89 d1                	movl %edx, %ecx
+  90:	85 c9                	testl %ecx, %ecx
+  92:	75 f4                	jnz euclid
+  94:	89 c3                	movl %eax, %ebx
+  96:	b8 50 f4 ba 00       	movl $D, %eax
+  9b:	31 d2                	xorl %edx, %edx
+  9d:	f7 f3                	divl %ebx
+  9f:	50                   	pushl %eax
+  a0:	89 f8                	movl %edi, %eax
+  a2:	99                   	cltd
+  a3:	f7 fb                	idivl %ebx
+  a5:	50                   	pushl %eax
+  a6:	ff 35 00 00 00 00    	pushl n
+			a8: R_386_32	.bss
+  ac:	68 03 00 00 00       	pushl $afisare
+			ad: R_386_32	.rodata
+  b1:	e8 fc ff ff ff       	call printf
+			b2: R_386_PC32	printf
+  b6:	83 c4 10             	addl $0x10, %esp
+  b9:	31 c0                	xorl %eax, %eax
+  bb:	eb 15                	jmp gata
+
+000000bd <invalid>:
+  bd:	83 ec 0c             	subl $12, %esp
+  c0:	68 12 00 00 00       	pushl $mesaj
+			c1: R_386_32	.rodata
+  c5:	e8 fc ff ff ff       	call puts
+			c6: R_386_PC32	puts
+  ca:	83 c4 10             	addl $0x10, %esp
+  cd:	b8 01 00 00 00       	movl $1, %eax
+
+000000d2 <gata>:
+  d2:	5f                   	popl %edi
+  d3:	5e                   	popl %esi
+  d4:	5b                   	popl %ebx
+  d5:	c3                   	ret
+
+Contents of section .rodata (46 bytes):
+ 0000 25640042 28256429 203d2025 642f2564  %d.B(%d) = %d/%d
+ 0010 0a00416c 656765c8 9b69206e 20c3ae6e  ..Alege..i n ..n
+ 0020 74726520 3020c899 69203137 2e00      tre 0 ..i 17..
+
+Section .bss: 76 bytes (SHT_NOBITS)

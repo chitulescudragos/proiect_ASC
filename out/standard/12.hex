@@ -1,0 +1,18 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	b8 f8 ff ff ff       	movl $-8, %eax
+   5:	89 c3                	movl %eax, %ebx
+   7:	89 c1                	movl %eax, %ecx
+   9:	89 c2                	movl %eax, %edx
+   b:	d1 e8                	shrl $1, %eax
+   d:	d1 fb                	sarl $1, %ebx
+   f:	d1 e1                	shll $1, %ecx
+  11:	d1 e2                	sall $1, %edx
+
+00000013 <rezultat>:
+  13:	b8 01 00 00 00       	movl $1, %eax
+  18:	bb 00 00 00 00       	movl $0, %ebx
+  1d:	cd 80                	int $0x80

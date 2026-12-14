@@ -1,0 +1,47 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	a1 00 00 00 00       	movl n, %eax
+			1: R_386_32	.data
+   5:	89 c1                	movl %eax, %ecx
+   7:	b8 01 00 00 00       	movl $1, %eax
+   c:	83 f9 01             	cmpl $1, %ecx
+   f:	76 0a                	jbe rezultat
+
+00000011 <inmulteste>:
+  11:	f7 e1                	mull %ecx
+  13:	72 1a                	jc depasire
+  15:	49                   	decl %ecx
+  16:	83 f9 01             	cmpl $1, %ecx
+  19:	77 f6                	ja inmulteste
+
+0000001b <rezultat>:
+  1b:	83 ec 04             	subl $4, %esp
+  1e:	50                   	pushl %eax
+  1f:	68 00 00 00 00       	pushl $format
+			20: R_386_32	.rodata
+  24:	e8 fc ff ff ff       	call printf
+			25: R_386_PC32	printf
+  29:	83 c4 0c             	addl $12, %esp
+  2c:	31 c0                	xorl %eax, %eax
+  2e:	c3                   	ret
+
+0000002f <depasire>:
+  2f:	83 ec 08             	subl $8, %esp
+  32:	68 04 00 00 00       	pushl $mesaj
+			33: R_386_32	.rodata
+  37:	e8 fc ff ff ff       	call puts
+			38: R_386_PC32	puts
+  3c:	83 c4 0c             	addl $12, %esp
+  3f:	b8 01 00 00 00       	movl $1, %eax
+  44:	c3                   	ret
+
+Contents of section .data (4 bytes):
+ 0000 06000000                             ....
+
+Contents of section .rodata (36 bytes):
+ 0000 25750a00 46616374 6f726961 6c756c20  %u..Factorialul 
+ 0010 6e7520c3 ae6e6361 706520c3 ae6e2045  nu ..ncape ..n E
+ 0020 41582e00                             AX..

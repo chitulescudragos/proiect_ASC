@@ -1,0 +1,38 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	a1 00 00 00 00       	movl x, %eax
+			1: R_386_32	.data
+   5:	85 c0                	testl %eax, %eax
+   7:	78 09                	js e_negativ
+   9:	74 0e                	jz e_zero
+   b:	ba 0d 00 00 00       	movl $pozitiv, %edx
+			c: R_386_32	.rodata
+  10:	eb 0c                	jmp afiseaza
+
+00000012 <e_negativ>:
+  12:	ba 00 00 00 00       	movl $negativ, %edx
+			13: R_386_32	.rodata
+  17:	eb 05                	jmp afiseaza
+
+00000019 <e_zero>:
+  19:	ba 08 00 00 00       	movl $zero, %edx
+			1a: R_386_32	.rodata
+
+0000001e <afiseaza>:
+  1e:	83 ec 08             	subl $8, %esp
+  21:	52                   	pushl %edx
+  22:	e8 fc ff ff ff       	call puts
+			23: R_386_PC32	puts
+  27:	83 c4 0c             	addl $12, %esp
+  2a:	31 c0                	xorl %eax, %eax
+  2c:	c3                   	ret
+
+Contents of section .data (4 bytes):
+ 0000 efffffff                             ....
+
+Contents of section .rodata (21 bytes):
+ 0000 6e656761 74697600 7a65726f 00706f7a  negativ.zero.poz
+ 0010 69746976 00                          itiv.

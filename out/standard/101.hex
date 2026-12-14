@@ -1,0 +1,40 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <proc>:
+   0:	55                   	pushl %ebp
+   1:	89 e5                	movl %esp, %ebp
+   3:	ff 75 08             	pushl 8(%ebp)
+   6:	68 00 00 00 00       	pushl $format
+			7: R_386_32	.rodata
+   b:	e8 fc ff ff ff       	call printf
+			c: R_386_PC32	printf
+  10:	8b 45 08             	movl 8(%ebp), %eax
+  13:	85 c0                	testl %eax, %eax
+  15:	74 09                	jz gata
+  17:	48                   	decl %eax
+  18:	89 04 24             	movl %eax, (%esp)
+  1b:	e8 fc ff ff ff       	call proc
+			1c: R_386_PC32	proc
+
+00000020 <gata>:
+  20:	c9                   	leave
+  21:	c3                   	ret
+
+00000022 <main>:
+  22:	55                   	pushl %ebp
+  23:	89 e5                	movl %esp, %ebp
+  25:	83 ec 04             	subl $4, %esp
+  28:	6a 05                	pushl $5
+  2a:	e8 fc ff ff ff       	call proc
+			2b: R_386_PC32	proc
+  2f:	c7 04 24 0a 00 00 00 	movl $10, (%esp)
+  36:	e8 fc ff ff ff       	call putchar
+			37: R_386_PC32	putchar
+  3b:	31 c0                	xorl %eax, %eax
+  3d:	c9                   	leave
+  3e:	c3                   	ret
+
+Contents of section .rodata (5 bytes):
+ 0000 256c6420 00                          %ld .

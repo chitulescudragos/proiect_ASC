@@ -1,0 +1,26 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	eb 16                	jmp scrie_al_doilea
+   2:	b8 04 00 00 00       	movl $4, %eax
+   7:	bb 01 00 00 00       	movl $1, %ebx
+   c:	b9 00 00 00 00       	movl $primul, %ecx
+			d: R_386_32	.rodata
+  11:	ba 07 00 00 00       	movl $lungime_1, %edx
+  16:	cd 80                	int $0x80
+
+00000018 <scrie_al_doilea>:
+  18:	b8 04 00 00 00       	movl $4, %eax
+  1d:	bb 01 00 00 00       	movl $1, %ebx
+  22:	b9 07 00 00 00       	movl $al_doilea, %ecx
+			23: R_386_32	.rodata
+  27:	ba 07 00 00 00       	movl $lungime_2, %edx
+  2c:	cd 80                	int $0x80
+  2e:	b8 01 00 00 00       	movl $1, %eax
+  33:	bb 00 00 00 00       	movl $0, %ebx
+  38:	cd 80                	int $0x80
+
+Contents of section .rodata (14 bytes):
+ 0000 54657874 20310a54 65787420 320a      Text 1.Text 2.

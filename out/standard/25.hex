@@ -1,0 +1,47 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	a1 00 00 00 00       	movl x, %eax
+			1: R_386_32	.data
+   5:	31 d2                	xorl %edx, %edx
+   7:	f7 35 08 00 00 00    	divl saisprezece
+			9: R_386_32	.data
+   d:	89 c1                	movl %eax, %ecx
+   f:	a1 04 00 00 00       	movl y, %eax
+			10: R_386_32	.data
+  14:	f7 25 08 00 00 00    	mull saisprezece
+			16: R_386_32	.data
+  1a:	01 c8                	addl %ecx, %eax
+  1c:	a3 00 00 00 00       	movl %eax, prin_operatii
+			1d: R_386_32	.bss
+  21:	a1 00 00 00 00       	movl x, %eax
+			22: R_386_32	.data
+  26:	8b 15 04 00 00 00    	movl y, %edx
+			28: R_386_32	.data
+  2c:	c1 e8 04             	shrl $4, %eax
+  2f:	c1 e2 04             	shll $4, %edx
+  32:	01 d0                	addl %edx, %eax
+  34:	a3 04 00 00 00       	movl %eax, prin_deplasari
+			35: R_386_32	.bss
+
+00000039 <rezultat>:
+  39:	ff 35 04 00 00 00    	pushl prin_deplasari
+			3b: R_386_32	.bss
+  3f:	ff 35 00 00 00 00    	pushl prin_operatii
+			41: R_386_32	.bss
+  45:	68 0c 00 00 00       	pushl $format
+			46: R_386_32	.data
+  4a:	e8 fc ff ff ff       	call printf
+			4b: R_386_PC32	printf
+  4f:	83 c4 0c             	addl $12, %esp
+  52:	31 c0                	xorl %eax, %eax
+  54:	c3                   	ret
+
+Contents of section .data (41 bytes):
+ 0000 63000000 07000000 10000000 6469762c  c...........div,
+ 0010 206d756c 203d2025 750a7368 722c2073   mul = %u.shr, s
+ 0020 686c203d 2025750a 00                 hl = %u..
+
+Section .bss: 8 bytes (SHT_NOBITS)

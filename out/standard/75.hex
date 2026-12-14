@@ -1,0 +1,51 @@
+file format elf32-i386
+
+Disassembly of section .text:
+
+00000000 <main>:
+   0:	55                   	pushl %ebp
+   1:	89 e5                	movl %esp, %ebp
+   3:	a1 04 00 00 00       	movl y, %eax
+			4: R_386_32	.data
+   8:	03 05 08 00 00 00    	addl z, %eax
+			a: R_386_32	.data
+   e:	50                   	pushl %eax
+   f:	a1 00 00 00 00       	movl x, %eax
+			10: R_386_32	.data
+  14:	03 05 08 00 00 00    	addl z, %eax
+			16: R_386_32	.data
+  1a:	50                   	pushl %eax
+  1b:	a1 00 00 00 00       	movl x, %eax
+			1c: R_386_32	.data
+  20:	2b 05 04 00 00 00    	subl y, %eax
+			22: R_386_32	.data
+  26:	50                   	pushl %eax
+  27:	a1 00 00 00 00       	movl x, %eax
+			28: R_386_32	.data
+  2c:	03 05 04 00 00 00    	addl y, %eax
+			2e: R_386_32	.data
+  32:	50                   	pushl %eax
+  33:	58                   	popl %eax
+  34:	59                   	popl %ecx
+  35:	f7 e1                	mull %ecx
+  37:	50                   	pushl %eax
+  38:	58                   	popl %eax
+  39:	59                   	popl %ecx
+  3a:	f7 e1                	mull %ecx
+  3c:	59                   	popl %ecx
+  3d:	f7 f1                	divl %ecx
+  3f:	a3 0c 00 00 00       	movl %eax, e
+			40: R_386_32	.data
+  44:	ff 35 0c 00 00 00    	pushl e
+			46: R_386_32	.data
+  4a:	68 10 00 00 00       	pushl $format
+			4b: R_386_32	.data
+  4f:	e8 fc ff ff ff       	call printf
+			50: R_386_PC32	printf
+  54:	31 c0                	xorl %eax, %eax
+  56:	c9                   	leave
+  57:	c3                   	ret
+
+Contents of section .data (24 bytes):
+ 0000 02000000 01000000 03000000 00000000  ................
+ 0010 65203d20 25750a00                    e = %u..
