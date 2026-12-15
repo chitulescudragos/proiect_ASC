@@ -1,29 +1,29 @@
+.globl main
 .data
-n:
+L0:
     .long 180
-format:
+L1:
     .asciz "%u\n"
 .text
-.globl main
 main:
     pushl %ebx
     movl $1, %eax
     cpuid
-    movl n, %eax
-    testl $(1 << 23), %ecx
-    jz fara_popcnt
+    movl L0, %eax
+    testl $8388608, %ecx
+    je L2
     popcntl %eax, %edx
-    jmp rezultat
-fara_popcnt:
+    jmp L4
+L2:
     xorl %edx, %edx
     movl $32, %ecx
-bit:
+L3:
     shrl $1, %eax
     adcl $0, %edx
-    loop bit
-rezultat:
+    loop L3
+L4:
     pushl %edx
-    pushl $format
+    pushl $L1
     call printf
     addl $8, %esp
     popl %ebx

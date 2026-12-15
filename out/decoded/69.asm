@@ -1,209 +1,204 @@
-.equ LIM, 100
-.equ BLOCURI, 48
-.equ OCTETI, 4 * BLOCURI
+.globl main
 .section .rodata
-citire:
+L0:
     .asciz "%d"
-afisare:
+L1:
     .asciz "B(%d) = %s/%s\n"
-mesaj:
+L2:
     .asciz "Alegeți n între 0 și 100."
 .bss
-n:
+L3:
     .space 4
-d:
+L4:
     .space 4
-D:
-    .space OCTETI
-a:
-    .space (LIM + 1) * OCTETI
-numitor:
-    .space OCTETI
-negativ:
-    .space 1
+L5:
+    .space 192
+L6:
+    .space 19392
+L7:
+    .space 192
+L8:
+    .space 465
+L9:
     .space 464
-sfarsit_sus:
-    .space 1
-    .space 463
-sfarsit_jos:
+L10:
     .space 1
 .text
-.globl main
 main:
     pushl %ebx
     pushl %esi
     pushl %edi
     subl $8, %esp
-    pushl $n
-    pushl $citire
+    pushl $L3
+    pushl $L0
     call scanf
     addl $16, %esp
     cmpl $1, %eax
-    jne invalid
-    cmpl $LIM, n
-    ja invalid
-    movl $D, %edi
-    movl $1, D
-    movl n, %ebx
+    jne L25
+    cmpl $100, L3
+    ja L25
+    movl $L5, %edi
+    movl $1, L5
+    movl L3, %ebx
     incl %ebx
-factorial:
-    call inmulteste
+L11:
+    call L27
     decl %ebx
-    jnz factorial
-    movl $D, %esi
-    movl $a, %edi
+    jne L11
+    movl $L5, %esi
+    movl $L6, %edi
     movl $1, %ebx
-diagonala:
-    call imparte
-    addl $OCTETI, %edi
+L12:
+    call L29
+    addl $192, %edi
     incl %ebx
-    movl n, %eax
+    movl L3, %eax
     incl %eax
     cmpl %eax, %ebx
-    jbe diagonala
-    cmpl $0, n
-    je semn
+    jbe L12
+    cmpl $0, L3
+    je L16
     movl $1, %esi
-rand:
+L13:
     movl %esi, %ebx
-    imull $OCTETI, %ebx, %edi
-    addl $a, %edi
-diferenta:
-    subl $OCTETI, %edi
+    imull $192, %ebx, %edi
+    addl $L6, %edi
+L14:
+    subl $192, %edi
     xorl %edx, %edx
-    movl $BLOCURI, %ecx
-scade:
-    movl OCTETI(%edi, %edx, 4), %eax
+    movl $48, %ecx
+L15:
+    movl 192(%edi, %edx, 4), %eax
     sbbl %eax, (%edi, %edx, 4)
     incl %edx
-    loop scade
-    call inmulteste
+    loop L15
+    call L27
     decl %ebx
-    jnz diferenta
+    jne L14
     incl %esi
-    cmpl n, %esi
-    jbe rand
-semn:
-    cmpl $1, n
-    je pune_minus
-    cmpl $0, a + OCTETI - 4
-    jns simplifica
-    movl $a, %edi
-    movl $BLOCURI, %ecx
+    cmpl L3, %esi
+    jbe L13
+L16:
+    cmpl $1, L3
+    je L18
+    cmpl $0, L6 + 188
+    jns L19
+    movl $L6, %edi
+    movl $48, %ecx
     clc
-modul:
+L17:
     movl $0, %eax
     sbbl (%edi), %eax
     stosl
-    loop modul
-pune_minus:
-    movb $1, negativ
-simplifica:
-    movl $1, numitor
-    movl n, %ebx
+    loop L17
+L18:
+    movb $1, L8
+L19:
+    movl $1, L7
+    movl L3, %ebx
     incl %ebx
-factor:
+L20:
     cmpl $1, %ebx
-    jbe afiseaza
-    movl %ebx, d
-    movl $a, %esi
-    movl $D, %edi
-    call imparte
+    jbe L23
+    movl %ebx, L4
+    movl $L6, %esi
+    movl $L5, %edi
+    call L29
     movl %ebx, %eax
-euclid:
+L21:
     testl %edx, %edx
-    jz reduce
+    je L22
     movl %edx, %ecx
     xorl %edx, %edx
     divl %ecx
     movl %ecx, %eax
-    jmp euclid
-reduce:
+    jmp L21
+L22:
     movl %eax, %ebx
     movl %esi, %edi
-    call imparte
-    movl d, %eax
+    call L29
+    movl L4, %eax
     xorl %edx, %edx
     divl %ebx
     movl %eax, %ebx
-    movl $numitor, %edi
-    call inmulteste
-    movl d, %ebx
+    movl $L7, %edi
+    call L27
+    movl L4, %ebx
     decl %ebx
-    jmp factor
-afiseaza:
-    movl $numitor, %esi
-    movl $sfarsit_jos, %edi
-    call zecimal
+    jmp L20
+L23:
+    movl $L7, %esi
+    movl $L10, %edi
+    call L31
     movl %eax, %ebx
-    movl $a, %esi
-    movl $sfarsit_sus, %edi
-    call zecimal
-    cmpb $0, negativ
-    je scrie
+    movl $L6, %esi
+    movl $L9, %edi
+    call L31
+    cmpb $0, L8
+    je L24
     decl %eax
     movb $45, (%eax)
-scrie:
+L24:
     pushl %ebx
     pushl %eax
-    pushl n
-    pushl $afisare
+    pushl L3
+    pushl $L1
     call printf
     addl $16, %esp
     xorl %eax, %eax
-    jmp gata
-invalid:
+    jmp L26
+L25:
     subl $12, %esp
-    pushl $mesaj
+    pushl $L2
     call puts
     addl $16, %esp
     movl $1, %eax
-gata:
+L26:
     popl %edi
     popl %esi
     popl %ebx
     ret
-inmulteste:
+L27:
     pushl %edi
     pushl %esi
     xorl %esi, %esi
-    movl $BLOCURI, %ecx
-produs:
+    movl $48, %ecx
+L28:
     movl (%edi), %eax
     mull %ebx
     addl %esi, %eax
     adcl $0, %edx
     movl %edx, %esi
     stosl
-    loop produs
+    loop L28
     popl %esi
     popl %edi
     ret
-imparte:
+L29:
     xorl %edx, %edx
-    movl $BLOCURI, %ecx
-cat:
+    movl $48, %ecx
+L30:
     movl -4(%esi, %ecx, 4), %eax
     divl %ebx
     movl %eax, -4(%edi, %ecx, 4)
-    loop cat
+    loop L30
     ret
-zecimal:
+L31:
     pushl %ebx
     pushl %edi
     pushl %ebp
     movl %edi, %ebp
     movl $10, %ebx
-cifra:
+L32:
     movl %esi, %edi
-    call imparte
+    call L29
     addb $48, %dl
     decl %ebp
     movb %dl, (%ebp)
-    movl $BLOCURI, %ecx
+    movl $48, %ecx
     xorl %eax, %eax
     repe scasl
-    jne cifra
+    jne L32
     movl %ebp, %eax
     popl %ebp
     popl %edi

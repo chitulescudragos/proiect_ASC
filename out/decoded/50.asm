@@ -1,40 +1,39 @@
+.globl main
 .section .rodata
-scara:
+L0:
     .long 479001600
-miliard:
+L1:
     .long 1000000000
-format:
+L2:
     .asciz "%u.%09u\n"
 .text
-.globl main
 main:
     pushl %ebx
     pushl %esi
     movl $1, %eax
     movl %eax, %ebx
-    movl scara, %eax
+    movl L0, %eax
     movl %eax, %esi
     movl $1, %ecx
-termen:
+L3:
     mull %ebx
     divl %ecx
     addl %eax, %esi
     incl %ecx
     cmpl $12, %ecx
-    jbe termen
+    jbe L3
     movl %esi, %eax
     popl %esi
     popl %ebx
-rezultat:
     xorl %edx, %edx
-    divl scara
+    divl L0
     movl %eax, %ecx
     movl %edx, %eax
-    mull miliard
-    divl scara
+    mull L1
+    divl L0
     pushl %eax
     pushl %ecx
-    pushl $format
+    pushl $L2
     call printf
     addl $12, %esp
     xorl %eax, %eax

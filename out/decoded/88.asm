@@ -1,15 +1,15 @@
+.globl main
 .data
-numar:
+L0:
     .float -6.5
-format:
+L1:
     .asciz "S = %u, E = %u, fractie = 0x%06x\n"
 .text
-.globl main
 main:
     pushl %ebp
     movl %esp, %ebp
     subl $8, %esp
-    movl numar, %eax
+    movl L0, %eax
     movl %eax, %ecx
     movl %eax, %edx
     shrl $31, %eax
@@ -19,7 +19,7 @@ main:
     pushl %edx
     pushl %ecx
     pushl %eax
-    pushl $format
+    pushl $L1
     call printf
     xorl %eax, %eax
     leave

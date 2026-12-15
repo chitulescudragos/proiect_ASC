@@ -1,38 +1,37 @@
+.globl main
 .data
-x:
+L0:
     .long 99
-y:
+L1:
     .long 7
-saisprezece:
+L2:
     .long 16
-format:
+L3:
     .asciz "div, mul = %u\nshr, shl = %u\n"
 .bss
-prin_operatii:
+L4:
     .space 4
-prin_deplasari:
+L5:
     .space 4
 .text
-.globl main
 main:
-    movl x, %eax
+    movl L0, %eax
     xorl %edx, %edx
-    divl saisprezece
+    divl L2
     movl %eax, %ecx
-    movl y, %eax
-    mull saisprezece
+    movl L1, %eax
+    mull L2
     addl %ecx, %eax
-    movl %eax, prin_operatii
-    movl x, %eax
-    movl y, %edx
+    movl %eax, L4
+    movl L0, %eax
+    movl L1, %edx
     shrl $4, %eax
     shll $4, %edx
     addl %edx, %eax
-    movl %eax, prin_deplasari
-rezultat:
-    pushl prin_deplasari
-    pushl prin_operatii
-    pushl $format
+    movl %eax, L5
+    pushl L5
+    pushl L4
+    pushl $L3
     call printf
     addl $12, %esp
     xorl %eax, %eax

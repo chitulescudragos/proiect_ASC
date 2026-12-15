@@ -1,17 +1,17 @@
-.text
 .globl main
+.text
 main:
     movl $5, %eax
     movl $-3, %ebx
     cmpl %ebx, %eax
     movl $0, %ecx
-    jl fara_semn
+    jl L0
     movl $1, %ecx
-fara_semn:
+L0:
     movl $0, %edx
-    jb rezultat
+    jb L1
     movl $1, %edx
-rezultat:
+L1:
     movl $1, %eax
     movl $0, %ebx
     int $128

@@ -1,30 +1,27 @@
-.data
-a:
-    .long 5
-b:
-    .long -3
-.section .rodata
-mai_mic:
-    .ascii "a < b\n"
-.equ lungime_mic, . - mai_mic
-cel_putin_egal:
-    .ascii "a >= b\n"
-.equ lungime_mare, . - cel_putin_egal
-.text
 .globl main
+.section .rodata
+L0:
+    .ascii "a < b\n"
+L1:
+    .ascii "a >= b\n"
+.data
+L2:
+    .long 5
+L3:
+    .long -3
+.text
 main:
-    movl a, %eax
-    movl b, %ebx
+    movl L2, %eax
+    movl L3, %ebx
     cmpl %ebx, %eax
-decizie:
-    jge a_mare
-    movl $mai_mic, %ecx
-    movl $lungime_mic, %edx
-    jmp scrie
-a_mare:
-    movl $cel_putin_egal, %ecx
-    movl $lungime_mare, %edx
-scrie:
+    jge L4
+    movl $L0, %ecx
+    movl $6, %edx
+    jmp L5
+L4:
+    movl $L1, %ecx
+    movl $7, %edx
+L5:
     movl $4, %eax
     movl $1, %ebx
     int $128

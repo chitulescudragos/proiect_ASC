@@ -1,12 +1,12 @@
-.data
-x:
-    .long 28
-.section .rodata
-format:
-    .asciz "perfect(%ld) = %d\n"
-.text
 .globl perfect
 .globl main
+.section .rodata
+L0:
+    .asciz "perfect(%ld) = %d\n"
+.data
+L1:
+    .long 28
+.text
 perfect:
     pushl %ebp
     movl %esp, %ebp
@@ -15,28 +15,28 @@ perfect:
     xorl %eax, %eax
     movl 8(%ebp), %esi
     cmpl $2, %esi
-    jl gata
+    jl L5
     shrl $1, %esi
     xorl %ebx, %ebx
     movl $1, %ecx
-incearca_divizor:
+L2:
     movl 8(%ebp), %eax
     xorl %edx, %edx
     divl %ecx
     testl %edx, %edx
-    jnz urmatorul
+    jne L3
     addl %ecx, %ebx
     cmpl 8(%ebp), %ebx
-    ja compara
-urmatorul:
+    ja L4
+L3:
     incl %ecx
     cmpl %esi, %ecx
-    jbe incearca_divizor
-compara:
+    jbe L2
+L4:
     xorl %eax, %eax
     cmpl 8(%ebp), %ebx
     sete %al
-gata:
+L5:
     popl %esi
     popl %ebx
     leave
@@ -45,12 +45,12 @@ main:
     pushl %ebp
     movl %esp, %ebp
     subl $4, %esp
-    pushl x
+    pushl L1
     call perfect
     subl $4, %esp
     pushl %eax
-    pushl x
-    pushl $format
+    pushl L1
+    pushl $L0
     call printf
     xorl %eax, %eax
     leave

@@ -1,10 +1,10 @@
-.section .rodata
-format:
-    .asciz "z = %ld\n"
-.text
 .globl aduna
 .globl iteratie
 .globl main
+.section .rodata
+L0:
+    .asciz "z = %ld\n"
+.text
 aduna:
     movl 4(%esp), %eax
     addl 8(%esp), %eax
@@ -24,35 +24,31 @@ iteratie:
     movl %eax, (%edx)
     leave
     ret
-.equ n, -4
-.equ x, -8
-.equ y, -12
-.equ z, -16
 main:
     pushl %ebp
     movl %esp, %ebp
     subl $20, %esp
     pushl %esi
-    movl $5, n(%ebp)
-    movl $1, x(%ebp)
-    movl $1, y(%ebp)
+    movl $5, -4(%ebp)
+    movl $1, -8(%ebp)
+    movl $1, -12(%ebp)
     movl $2, %esi
-pas:
-    cmpl n(%ebp), %esi
-    jge rezultat
-    leal y(%ebp), %edx
-    leal x(%ebp), %ecx
+L1:
+    cmpl -4(%ebp), %esi
+    jge L2
+    leal -12(%ebp), %edx
+    leal -8(%ebp), %ecx
     pushl %edx
     pushl %ecx
     call iteratie
     addl $8, %esp
     incl %esi
-    jmp pas
-rezultat:
-    movl y(%ebp), %eax
-    movl %eax, z(%ebp)
-    pushl z(%ebp)
-    pushl $format
+    jmp L1
+L2:
+    movl -12(%ebp), %eax
+    movl %eax, -16(%ebp)
+    pushl -16(%ebp)
+    pushl $L0
     call printf
     addl $8, %esp
     popl %esi

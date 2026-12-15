@@ -1,29 +1,23 @@
+.globl main
 .data
-mic:
     .byte 1
     .balign 2
-x:
+L0:
     .word 15
-y:
-    .single 23.74
-unitati:
+    .float 23.739999771118164
+L1:
     .long 1
-mare:
     .quad 72623859790382856
-litere:
     .ascii "String"
-str:
     .asciz "String"
 .bss
-suma:
+L2:
     .space 4
 .text
-.globl main
 main:
-    movzwl x, %eax
-    addl unitati, %eax
-    movl %eax, suma
-rezultat:
+    movzwl L0, %eax
+    addl L1, %eax
+    movl %eax, L2
     movl $1, %eax
     movl $0, %ebx
     int $128

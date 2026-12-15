@@ -1,20 +1,19 @@
+.globl main
 .data
-x:
+L0:
     .long 1
-format:
+L1:
     .asciz "%d\n"
 .text
-.globl main
 main:
     pushal
-    movl x, %eax
+    movl L0, %eax
     addl $1, %eax
-    movl %eax, x
+    movl %eax, L0
     popal
-rezultat:
     subl $4, %esp
-    pushl x
-    pushl $format
+    pushl L0
+    pushl $L1
     call printf
     addl $12, %esp
     xorl %eax, %eax

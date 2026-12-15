@@ -1,22 +1,21 @@
+.globl main
 .data
-n:
+L0:
     .long 5
 .bss
-s:
+L1:
     .space 4
 .text
-.globl main
 main:
     movl $0, %ecx
-    movl $0, s
-etloop:
-    cmpl n, %ecx
-    jge etexit
-    addl %ecx, s
+    movl $0, L1
+L2:
+    cmpl L0, %ecx
+    jge L3
+    addl %ecx, L1
     incl %ecx
-    jmp etloop
-etexit:
-rezultat:
+    jmp L2
+L3:
     movl $1, %eax
     movl $0, %ebx
     int $128

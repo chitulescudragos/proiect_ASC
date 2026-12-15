@@ -1,8 +1,9 @@
+.globl main
 .data
-format:
+L0:
     .asciz "Valoarea locala: %d\n"
 .text
-proc1:
+L1:
     pushl %ebp
     movl %esp, %ebp
     subl $4, %esp
@@ -13,15 +14,14 @@ proc1:
     movl %ebp, %esp
     popl %ebp
     ret
-.globl main
 main:
     pushl %ebp
     movl %esp, %ebp
     subl $8, %esp
-    call proc1
+    call L1
     subl $8, %esp
     pushl %eax
-    pushl $format
+    pushl $L0
     call printf
     xorl %eax, %eax
     leave

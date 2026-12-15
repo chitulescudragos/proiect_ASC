@@ -190,15 +190,26 @@ def compare_elf_snapshots(ours: ElfSnapshot, ref: ElfSnapshot) -> list[str]:
     return diffs
 
 
-def _extract_compact_stats(prog: object, include_disasm: bool = False) -> tuple[bytes, int, str, int, str]:
+def _extract_compact_stats(
+    prog: object,
+    include_disasm: bool = False,
+    preserve_labels: bool = False,
+) -> tuple[bytes, int, str, int, str]:
     """Call compact codec and normalize stats across CompactResult attributes."""
     from src import compact_codec
 
     if hasattr(compact_codec, "encode_compact_with_stats"):
         try:
-            res = compact_codec.encode_compact_with_stats(prog, include_disasm=include_disasm)
+            res = compact_codec.encode_compact_with_stats(
+                prog,
+                include_disasm=include_disasm,
+                preserve_labels=preserve_labels,
+            )
         except TypeError:
-            res = compact_codec.encode_compact_with_stats(prog)
+            try:
+                res = compact_codec.encode_compact_with_stats(prog, include_disasm=include_disasm)
+            except TypeError:
+                res = compact_codec.encode_compact_with_stats(prog)
         if isinstance(res, (bytes, bytearray)):
             data = bytes(res)
             return data, len(data), "auto", 0, ""
@@ -285,7 +296,9 @@ def cmd_encode_compact(args: argparse.Namespace) -> int:
     std_len = _standard_payload_bytes(encoded_std)
 
     data, raw_micro_len, mode_name, idioms, disasm = _extract_compact_stats(
-        prog, include_disasm=bool(args.disasm)
+        prog,
+        include_disasm=bool(args.disasm),
+        preserve_labels=bool(getattr(args, "preserve_labels", False)),
     )
 
     if args.output:
@@ -629,6 +642,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("input", help="Input .asm file")
     p_cmp.add_argument("-o", "--output", help="Output compact .x86c file")
     p_cmp.add_argument("--disasm", action="store_true", help="Print Layer-1 MicroISA disassembly")
+    p_cmp.add_argument(
+        "--preserve-labels",
+        action="store_true",
+        help="Preserve original local label names instead of canonical L0..Ln IDs",
+    )
     p_cmp.set_defaults(func=cmd_encode_compact)
 
     p_dec = sub.add_parser("decode-compact", help="Decode compact .x86c file back to AT&T x86-32 assembly")

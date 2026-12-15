@@ -1,25 +1,25 @@
-.data
-n:
-    .long 180
-.section .rodata
-format:
-    .asciz "%u\n"
-.text
 .globl main
+.section .rodata
+L0:
+    .asciz "%u\n"
+.data
+L1:
+    .long 180
+.text
 main:
-    movl n, %eax
+    movl L1, %eax
     xorl %ecx, %ecx
     testl %eax, %eax
-    jz rezultat
-sterge_un_bit:
+    je L3
+L2:
     leal -1(%eax), %edx
     incl %ecx
     andl %edx, %eax
-    jnz sterge_un_bit
-rezultat:
+    jne L2
+L3:
     subl $4, %esp
     pushl %ecx
-    pushl $format
+    pushl $L0
     call printf
     addl $12, %esp
     xorl %eax, %eax

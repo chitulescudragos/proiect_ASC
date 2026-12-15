@@ -1,37 +1,37 @@
+.globl main
 .section .rodata
-citire:
+L0:
     .asciz "%d"
-afisare:
+L1:
     .asciz "%.7g\n"
-unu:
+L2:
     .double 1.0
 .bss
-x:
+L3:
     .space 4
 .text
-.globl main
 main:
     subl $4, %esp
-    pushl $x
-    pushl $citire
+    pushl $L3
+    pushl $L0
     call scanf
     addl $12, %esp
     cmpl $1, %eax
-    jne invalid
-    movl x, %eax
+    jne L7
+    movl L3, %eax
     cmpl $-88, %eax
-    jl invalid
+    jl L7
     cmpl $88, %eax
-    jg invalid
+    jg L7
     testl %eax, %eax
-    jns incepe
+    jns L4
     negl %eax
-incepe:
+L4:
     cvtsi2sd %eax, %xmm2
-    movsd unu, %xmm0
-    movsd unu, %xmm1
+    movsd L2, %xmm0
+    movsd L2, %xmm1
     xorl %ecx, %ecx
-termen:
+L5:
     incl %ecx
     cvtsi2sd %ecx, %xmm3
     mulsd %xmm2, %xmm1
@@ -39,24 +39,23 @@ termen:
     movsd %xmm0, %xmm4
     addsd %xmm1, %xmm0
     ucomisd %xmm4, %xmm0
-    jne termen
-    cmpl $0, x
-    jge converteste
-    movsd unu, %xmm1
+    jne L5
+    cmpl $0, L3
+    jge L6
+    movsd L2, %xmm1
     divsd %xmm0, %xmm1
     movsd %xmm1, %xmm0
-converteste:
+L6:
     cvtsd2ss %xmm0, %xmm0
     movd %xmm0, %eax
-rezultat:
     cvtss2sd %xmm0, %xmm0
     subl $12, %esp
-    movl $afisare, (%esp)
+    movl $L1, (%esp)
     movsd %xmm0, 4(%esp)
     call printf
     addl $12, %esp
     xorl %eax, %eax
     ret
-invalid:
+L7:
     movl $1, %eax
     ret

@@ -1,48 +1,47 @@
+.globl main
 .section .rodata
-citire:
+L0:
     .asciz "%lld"
-afisare:
+L1:
     .asciz "%u\n"
-mesaj:
+L2:
     .asciz "Se cere un număr natural pe 32 de biți."
 .bss
-n:
+L3:
     .space 8
 .text
-.globl main
 main:
     subl $4, %esp
-    pushl $n
-    pushl $citire
+    pushl $L3
+    pushl $L0
     call scanf
     addl $12, %esp
     cmpl $1, %eax
-    jne invalid
-    cmpl $0, n + 4
-    jne invalid
+    jne L6
+    cmpl $0, L3 + 4
+    jne L6
     xorl %eax, %eax
     movl $32768, %ecx
-incearca_bit:
+L4:
     movl %eax, %edx
     orl %ecx, %edx
     imull %edx, %edx
-    cmpl n, %edx
-    ja treci_mai_departe
+    cmpl L3, %edx
+    ja L5
     orl %ecx, %eax
-treci_mai_departe:
+L5:
     shrl $1, %ecx
-    jnz incearca_bit
-rezultat:
+    jne L4
     subl $4, %esp
     pushl %eax
-    pushl $afisare
+    pushl $L1
     call printf
     addl $12, %esp
     xorl %eax, %eax
     ret
-invalid:
+L6:
     subl $8, %esp
-    pushl $mesaj
+    pushl $L2
     call puts
     addl $12, %esp
     movl $1, %eax

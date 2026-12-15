@@ -1,26 +1,26 @@
-.data
-n:
-    .long 45
-.section .rodata
-da:
-    .asciz "DA"
-nu:
-    .asciz "NU"
-.text
 .globl main
+.section .rodata
+L0:
+    .asciz "DA"
+L1:
+    .asciz "NU"
+.data
+L2:
+    .long 45
+.text
 main:
-    movl n, %eax
+    movl L2, %eax
     xorl %edx, %edx
-inverseaza:
+L3:
     shrl $1, %eax
     rcll $1, %edx
     testl %eax, %eax
-    jnz inverseaza
-    movl $da, %ecx
-    cmpl n, %edx
-    je afiseaza
-    movl $nu, %ecx
-afiseaza:
+    jne L3
+    movl $L0, %ecx
+    cmpl L2, %edx
+    je L4
+    movl $L1, %ecx
+L4:
     subl $8, %esp
     pushl %ecx
     call puts

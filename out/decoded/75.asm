@@ -1,30 +1,30 @@
+.globl main
 .data
-x:
+L0:
     .long 2
-y:
+L1:
     .long 1
-z:
+L2:
     .long 3
-e:
+L3:
     .space 4
-format:
+L4:
     .asciz "e = %u\n"
 .text
-.globl main
 main:
     pushl %ebp
     movl %esp, %ebp
-    movl y, %eax
-    addl z, %eax
+    movl L1, %eax
+    addl L2, %eax
     pushl %eax
-    movl x, %eax
-    addl z, %eax
+    movl L0, %eax
+    addl L2, %eax
     pushl %eax
-    movl x, %eax
-    subl y, %eax
+    movl L0, %eax
+    subl L1, %eax
     pushl %eax
-    movl x, %eax
-    addl y, %eax
+    movl L0, %eax
+    addl L1, %eax
     pushl %eax
     popl %eax
     popl %ecx
@@ -35,9 +35,9 @@ main:
     mull %ecx
     popl %ecx
     divl %ecx
-    movl %eax, e
-    pushl e
-    pushl $format
+    movl %eax, L3
+    pushl L3
+    pushl $L4
     call printf
     xorl %eax, %eax
     leave

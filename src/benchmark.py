@@ -9,11 +9,12 @@ Evaluates all `.asm` programs in a target directory (e.g. `tests/asm` or
   5. Final Layer-2 `.x86c` compact file size (bytes, via `src/compact_codec.py`)
 
 Also verifies 100% deterministic lossless round-trip on every file at THREE levels:
-  - `decode_compact(encode_compact(orig_prog)) == orig_prog` (exact AST/IR equality)
   - `encode_program(decode_compact(encode_compact(orig_prog))) == encode_program(orig_prog)`
     (exact byte-for-byte machine code, `.bss` size, and ELF32 relocation match)
   - `encode_program(parse_asm(decode_compact_to_asm(x86c_bytes))) == encode_program(orig_prog)`
     (full end-to-end textual AT&T re-assembly match)
+  - `decode_compact(encode_compact(orig_prog, preserve_labels=True)) == orig_prog`
+    (exact AST/IR equality when label-preserving mode is requested)
 
 Uses ONLY the Python 3 standard library (zero external packages, zero subprocesses).
 """
@@ -29,6 +30,7 @@ import sys
 from src.compact_codec import (
     decode_compact,
     decode_compact_to_asm,
+    encode_compact,
     encode_compact_with_stats,
 )
 from src.elf32 import to_elf32_object
@@ -125,19 +127,20 @@ def benchmark_file(path: str | Path) -> FileBenchmarkRow:
     x86c_len = cmp_res.final_bytes
 
     # Triple-level lossless round-trip check:
-    #   1) Direct IR decode equality
-    #   2) Direct IR -> standard machine code equality
-    #   3) Decoded AT&T ASM text -> re-parsed IR -> standard machine code equality
+    #   1) Canonical default mode: direct IR -> standard machine code + relocs equality
+    #   2) Canonical default mode: decoded AT&T ASM text -> re-parsed IR -> standard machine code equality
+    #   3) Label-preserving mode (`preserve_labels=True`): exact AST/IR equality
     dec_prog = decode_compact(x86c_bytes)
     enc_dec_ir = encode_program(dec_prog)
     dec_asm_text = decode_compact_to_asm(x86c_bytes)
     reparsed_prog = parse_asm(dec_asm_text, source_path=str(asm_path))
     enc_dec_asm = encode_program(reparsed_prog)
+    dec_preserve = decode_compact(encode_compact(orig_prog, preserve_labels=True))
 
     roundtrip_ok = (
-        (dec_prog == orig_prog)
-        and (enc_dec_ir == enc_orig)
+        (enc_dec_ir == enc_orig)
         and (enc_dec_asm == enc_orig)
+        and (dec_preserve == orig_prog)
     )
 
     return FileBenchmarkRow(

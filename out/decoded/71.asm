@@ -1,22 +1,21 @@
+.globl main
 .section .rodata
-a:
+L0:
     .long 17
-b:
+L1:
     .long 42
-format:
+L2:
     .asciz "XCHG = %d %d\nFXCH = %g %g\n"
 .text
-.globl main
 main:
-    movl a, %eax
-    movl b, %edx
+    movl L0, %eax
+    movl L1, %edx
     xchgl %eax, %edx
-    fildl b
-    fildl a
+    fildl L1
+    fildl L0
     fxch %st(1)
-rezultat:
     subl $28, %esp
-    movl $format, (%esp)
+    movl $L2, (%esp)
     movl %eax, 4(%esp)
     movl %edx, 8(%esp)
     fstpl 12(%esp)

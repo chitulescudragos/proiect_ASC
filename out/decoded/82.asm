@@ -1,45 +1,45 @@
+.globl main
 .data
-numar:
+L0:
     .long 23
-x:
+L1:
     .word 23
-y:
+L2:
     .word 7
-nume:
+L3:
     .asciz "Ana"
-format_long:
+L4:
     .asciz "Numarul de afisat este: %ld\n"
-format_int:
+L5:
     .asciz "Numarul de afisat este: %d\n"
-format_suma:
+L6:
     .asciz "Suma numerelor %hu si %hu este %hu\n"
-format_nume:
+L7:
     .asciz "Numele studentului cu cea mai mare medie este %s\n"
 .text
-.globl main
 main:
     pushl %ebp
     movl %esp, %ebp
-    pushl numar
-    pushl $format_long
+    pushl L0
+    pushl $L4
     call printf
     addl $8, %esp
-    pushl numar
-    pushl $format_int
+    pushl L0
+    pushl $L5
     call printf
     addl $8, %esp
-    movzwl x, %eax
-    movzwl y, %ecx
+    movzwl L1, %eax
+    movzwl L2, %ecx
     leal (%eax, %ecx), %edx
     subl $8, %esp
     pushl %edx
     pushl %ecx
     pushl %eax
-    pushl $format_suma
+    pushl $L6
     call printf
     addl $24, %esp
-    pushl $nume
-    pushl $format_nume
+    pushl $L3
+    pushl $L7
     call printf
     xorl %eax, %eax
     leave

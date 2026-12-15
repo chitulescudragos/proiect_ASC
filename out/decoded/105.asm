@@ -1,21 +1,20 @@
-.equ latura, 35
-.bss
-n:
-    .space 4
-k:
-    .space 4
-tabel:
-    .space latura * latura * 4
-.section .rodata
-citire:
-    .asciz "%ld %ld"
-afisare:
-    .asciz "%lu\n"
-eroare:
-    .asciz "Se cere 0 <= k <= n <= 34."
-.text
 .globl C
 .globl main
+.section .rodata
+L0:
+    .asciz "%ld %ld"
+L1:
+    .asciz "%lu\n"
+L2:
+    .asciz "Se cere 0 <= k <= n <= 34."
+.bss
+L3:
+    .space 4
+L4:
+    .space 4
+L5:
+    .space 4900
+.text
 C:
     pushl %ebp
     movl %esp, %ebp
@@ -25,14 +24,14 @@ C:
     movl 12(%ebp), %edx
     movl $1, %eax
     testl %edx, %edx
-    jz gata
+    je L6
     cmpl %ecx, %edx
-    je gata
-    imull $latura, %ecx, %edi
+    je L6
+    imull $35, %ecx, %edi
     addl %edx, %edi
-    movl tabel(, %edi, 4), %eax
+    movl L5(, %edi, 4), %eax
     testl %eax, %eax
-    jnz gata
+    jne L6
     decl %ecx
     subl $8, %esp
     pushl %edx
@@ -43,8 +42,8 @@ C:
     call C
     addl $16, %esp
     addl %ebx, %eax
-    movl %eax, tabel(, %edi, 4)
-gata:
+    movl %eax, L5(, %edi, 4)
+L6:
     popl %edi
     popl %ebx
     leave
@@ -53,31 +52,31 @@ main:
     pushl %ebp
     movl %esp, %ebp
     subl $12, %esp
-    pushl $k
-    pushl $n
-    pushl $citire
+    pushl $L4
+    pushl $L3
+    pushl $L0
     call scanf
     addl $24, %esp
     cmpl $2, %eax
-    jne invalid
-    movl n, %eax
+    jne L7
+    movl L3, %eax
     cmpl $34, %eax
-    ja invalid
-    cmpl %eax, k
-    ja invalid
-    pushl k
-    pushl n
+    ja L7
+    cmpl %eax, L4
+    ja L7
+    pushl L4
+    pushl L3
     call C
     addl $8, %esp
     pushl %eax
-    pushl $afisare
+    pushl $L1
     call printf
     xorl %eax, %eax
     leave
     ret
-invalid:
+L7:
     subl $4, %esp
-    pushl $eroare
+    pushl $L2
     call puts
     movl $1, %eax
     leave

@@ -1,19 +1,19 @@
+.globl entropy
+.globl main
 .data
-probabilitati:
+L0:
     .float 0.5, 0.25, 0.25, 0.0
-.equ N, (. - probabilitati) / 4
-unu:
+L1:
     .float 1.0
-suma_minima:
+L2:
     .double 0.999999
-suma_maxima:
+L3:
     .double 1.000001
-nan_float:
+L4:
     .long 2143289344
-format:
+L5:
     .asciz "H = %g biti\n"
 .text
-.globl entropy
 entropy:
     pushl %ebp
     movl %esp, %ebp
@@ -22,24 +22,24 @@ entropy:
     subl $32, %esp
     movl 8(%ebp), %edi
     testl %edi, %edi
-    jz invalid
+    je L8
     cvttss2si 12(%ebp), %esi
     testl %esi, %esi
-    jle invalid
+    jle L8
     cvtsi2ss %esi, %xmm0
     ucomiss 12(%ebp), %xmm0
-    jne invalid
+    jne L8
     xorpd %xmm0, %xmm0
     movsd %xmm0, -16(%ebp)
     movsd %xmm0, -24(%ebp)
-eveniment:
+L6:
     movss (%edi), %xmm0
     xorps %xmm1, %xmm1
     ucomiss %xmm1, %xmm0
-    jb invalid
-    je urmatorul
-    ucomiss unu, %xmm0
-    ja invalid
+    jb L8
+    je L7
+    ucomiss L1, %xmm0
+    ja L8
     cvtss2sd %xmm0, %xmm1
     addsd -24(%ebp), %xmm1
     movsd %xmm1, -24(%ebp)
@@ -52,20 +52,20 @@ eveniment:
     movsd -16(%ebp), %xmm1
     subsd %xmm0, %xmm1
     movsd %xmm1, -16(%ebp)
-urmatorul:
+L7:
     addl $4, %edi
     decl %esi
-    jnz eveniment
+    jne L6
     movsd -24(%ebp), %xmm0
-    ucomisd suma_minima, %xmm0
-    jb invalid
-    ucomisd suma_maxima, %xmm0
-    ja invalid
+    ucomisd L2, %xmm0
+    jb L8
+    ucomisd L3, %xmm0
+    ja L8
     cvtsd2ss -16(%ebp), %xmm0
-    jmp rezultat
-invalid:
-    movss nan_float, %xmm0
-rezultat:
+    jmp L9
+L8:
+    movss L4, %xmm0
+L9:
     movss %xmm0, (%esp)
     flds (%esp)
     addl $32, %esp
@@ -73,20 +73,19 @@ rezultat:
     popl %esi
     popl %ebp
     ret
-.globl main
 main:
     pushl %ebp
     movl %esp, %ebp
-    movl $N, %eax
+    movl $4, %eax
     cvtsi2ss %eax, %xmm0
     subl $4, %esp
     movss %xmm0, (%esp)
-    pushl $probabilitati
+    pushl $L0
     call entropy
     addl $8, %esp
     subl $24, %esp
     fstpl 4(%esp)
-    movl $format, (%esp)
+    movl $L5, (%esp)
     call printf
     xorl %eax, %eax
     leave

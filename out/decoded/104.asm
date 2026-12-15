@@ -1,18 +1,18 @@
-.bss
-n:
-    .space 4
-termeni:
-    .space 48 * 4
-.section .rodata
-citire:
-    .asciz "%ld"
-afisare:
-    .asciz "Al %ld-lea termen din sirul lui Fibonacci este %lu.\n"
-eroare:
-    .asciz "Se cere 0 <= n <= 47."
-.text
 .globl fibonacci
 .globl main
+.section .rodata
+L0:
+    .asciz "%ld"
+L1:
+    .asciz "Al %ld-lea termen din sirul lui Fibonacci este %lu.\n"
+L2:
+    .asciz "Se cere 0 <= n <= 47."
+.bss
+L3:
+    .space 4
+L4:
+    .space 192
+.text
 fibonacci:
     pushl %ebp
     movl %esp, %ebp
@@ -21,10 +21,10 @@ fibonacci:
     movl 8(%ebp), %ebx
     movl %ebx, %eax
     cmpl $1, %ebx
-    jbe gata
-    movl termeni(, %ebx, 4), %eax
+    jbe L5
+    movl L4(, %ebx, 4), %eax
     testl %eax, %eax
-    jnz gata
+    jne L5
     leal -1(%ebx), %eax
     subl $12, %esp
     pushl %eax
@@ -34,8 +34,8 @@ fibonacci:
     call fibonacci
     addl $16, %esp
     addl %esi, %eax
-    movl %eax, termeni(, %ebx, 4)
-gata:
+    movl %eax, L4(, %ebx, 4)
+L5:
     popl %esi
     popl %ebx
     leave
@@ -43,28 +43,28 @@ gata:
 main:
     pushl %ebp
     movl %esp, %ebp
-    pushl $n
-    pushl $citire
+    pushl $L3
+    pushl $L0
     call scanf
     addl $8, %esp
     cmpl $1, %eax
-    jne invalid
-    cmpl $47, n
-    ja invalid
+    jne L6
+    cmpl $47, L3
+    ja L6
     subl $4, %esp
-    pushl n
+    pushl L3
     call fibonacci
     subl $4, %esp
     pushl %eax
-    pushl n
-    pushl $afisare
+    pushl L3
+    pushl $L1
     call printf
     xorl %eax, %eax
     leave
     ret
-invalid:
+L6:
     subl $4, %esp
-    pushl $eroare
+    pushl $L2
     call puts
     movl $1, %eax
     leave

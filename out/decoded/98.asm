@@ -1,57 +1,56 @@
-.equ capacitate, 256
-.bss
-linie:
-    .space capacitate
-.section .rodata
-format:
-    .asciz "%d\n"
-.text
 .globl main
 .globl atoi
 .hidden atoi
+.section .rodata
+L0:
+    .asciz "%d\n"
+.bss
+L1:
+    .space 256
+.text
 atoi:
     pushl %ebx
     movl 8(%esp), %edx
     xorl %eax, %eax
     xorl %ebx, %ebx
-sari_spatii:
+L2:
     movzbl (%edx), %ecx
     cmpb $32, %cl
-    je avanseaza
+    je L3
     cmpb $9, %cl
-    jb semn
+    jb L4
     cmpb $13, %cl
-    ja semn
-avanseaza:
+    ja L4
+L3:
     incl %edx
-    jmp sari_spatii
-semn:
+    jmp L2
+L4:
     cmpb $45, %cl
     sete %bl
-    je dupa_semn
+    je L5
     cmpb $43, %cl
-    jne cifre
-dupa_semn:
+    jne L6
+L5:
     incl %edx
-cifre:
+L6:
     movzbl (%edx), %ecx
     subl $48, %ecx
     cmpl $9, %ecx
-    ja aplica_semn
+    ja L7
     imull $10, %eax
-    jo depasire
+    jo L8
     subl %ecx, %eax
-    jo depasire
+    jo L8
     incl %edx
-    jmp cifre
-aplica_semn:
+    jmp L6
+L7:
     testl %ebx, %ebx
-    jnz gata
+    jne L9
     negl %eax
-    jno gata
-depasire:
+    jno L9
+L8:
     xorl %eax, %eax
-gata:
+L9:
     popl %ebx
     ret
 main:
@@ -59,20 +58,20 @@ main:
     movl %esp, %ebp
     subl $12, %esp
     pushl stdin
-    pushl $capacitate
-    pushl $linie
+    pushl $256
+    pushl $L1
     call fgets
     testl %eax, %eax
-    jz fara_linie
+    je L10
     call atoi
     addl $8, %esp
     pushl %eax
-    pushl $format
+    pushl $L0
     call printf
     xorl %eax, %eax
     leave
     ret
-fara_linie:
+L10:
     movl $1, %eax
     leave
     ret

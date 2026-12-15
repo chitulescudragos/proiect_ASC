@@ -1,5 +1,5 @@
-.text
 .globl main
+.text
 main:
     movl $-8, %eax
     movl %eax, %ebx
@@ -8,8 +8,7 @@ main:
     shrl $1, %eax
     sarl $1, %ebx
     shll $1, %ecx
-    sall $1, %edx
-rezultat:
+    shll $1, %edx
     movl $1, %eax
     movl $0, %ebx
     int $128

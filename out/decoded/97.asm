@@ -1,14 +1,13 @@
-.section .rodata
-sursa:
-    .asciz "Salut, ASC!"
-.equ lungime, . - sursa
-.bss
-destinatie:
-    .space lungime
-.text
 .globl main
 .globl memcpy
 .hidden memcpy
+.section .rodata
+L0:
+    .asciz "Salut, ASC!"
+.bss
+L1:
+    .space 12
+.text
 memcpy:
     pushl %ebp
     movl %esp, %ebp
@@ -28,9 +27,9 @@ main:
     pushl %ebp
     movl %esp, %ebp
     subl $12, %esp
-    pushl $lungime
-    pushl $sursa
-    pushl $destinatie
+    pushl $12
+    pushl $L0
+    pushl $L1
     call memcpy
     movl %eax, (%esp)
     call puts

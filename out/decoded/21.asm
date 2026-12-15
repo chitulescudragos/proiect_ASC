@@ -1,22 +1,20 @@
+.globl main
 .data
-n:
+L0:
     .long 5
-v:
+L1:
     .long 10, 20, 30, 40, 50
 .text
-.globl main
 main:
-    leal v, %edi
-    movl n, %ecx
-    jecxz etexit
-etloop:
-    movl n, %eax
+    leal L1, %edi
+    movl L0, %ecx
+    jecxz L3
+L2:
+    movl L0, %eax
     subl %ecx, %eax
     movl (%edi, %eax, 4), %edx
-element_citit:
-    loop etloop
-etexit:
-rezultat:
+    loop L2
+L3:
     movl $1, %eax
     movl $0, %ebx
     int $128

@@ -1,17 +1,16 @@
+.globl main
 .data
-x:
+L0:
     .long 15
-copie:
+L1:
     .long 0
 .text
-.globl main
 main:
-    movl x, %eax
+    movl L0, %eax
     movl %eax, %ebx
-    movl %ebx, copie
+    movl %ebx, L1
     movl $16, %edx
-    movl $16, x
-rezultat:
+    movl $16, L0
     movl $1, %eax
     movl $0, %ebx
     int $128

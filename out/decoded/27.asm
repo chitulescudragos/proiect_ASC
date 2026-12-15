@@ -1,32 +1,31 @@
+.globl main
 .data
-a:
+L0:
     .long 8
-b:
+L1:
     .long -3
-c:
+L2:
     .long 5
-format:
+L3:
     .asciz "%d\n"
 .bss
-min:
+L4:
     .space 4
 .text
-.globl main
 main:
-    movl a, %eax
-    cmpl b, %eax
-    jle compara_c
-    movl b, %eax
-compara_c:
-    cmpl c, %eax
-    jle salveaza
-    movl c, %eax
-salveaza:
-    movl %eax, min
-rezultat:
+    movl L0, %eax
+    cmpl L1, %eax
+    jle L5
+    movl L1, %eax
+L5:
+    cmpl L2, %eax
+    jle L6
+    movl L2, %eax
+L6:
+    movl %eax, L4
     subl $4, %esp
-    pushl min
-    pushl $format
+    pushl L4
+    pushl $L3
     call printf
     addl $12, %esp
     xorl %eax, %eax

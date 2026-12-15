@@ -1,41 +1,39 @@
+.globl main
 .data
-x:
+L0:
     .long 99
-y:
+L1:
     .long 7
-saisprezece:
+L2:
     .long 16
-bine:
+L3:
     .ascii "PASS\n"
-lungime = . - bine
-rau:
+L4:
     .ascii "FAIL\n"
 .text
-.globl main
 main:
-    movl x, %eax
+    movl L0, %eax
     xorl %edx, %edx
-    divl saisprezece
+    divl L2
     movl %eax, %esi
-    movl y, %eax
-    mull saisprezece
+    movl L1, %eax
+    mull L2
     addl %eax, %esi
-    movl x, %ecx
-    movl y, %edx
+    movl L0, %ecx
+    movl L1, %edx
     shrl $4, %ecx
     shll $4, %edx
     addl %edx, %ecx
-compara:
     cmpl %ecx, %esi
-    jne diferite
-    movl $bine, %ecx
-    jmp afiseaza
-diferite:
-    movl $rau, %ecx
-afiseaza:
+    jne L5
+    movl $L3, %ecx
+    jmp L6
+L5:
+    movl $L4, %ecx
+L6:
     movl $4, %eax
     movl $1, %ebx
-    movl $lungime, %edx
+    movl $5, %edx
     int $128
     movl $1, %eax
     xorl %ebx, %ebx

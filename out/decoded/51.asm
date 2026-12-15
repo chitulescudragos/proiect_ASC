@@ -1,28 +1,28 @@
-.data
-x:
-    .long -17
-.section .rodata
-negativ:
-    .asciz "negativ"
-zero:
-    .asciz "zero"
-pozitiv:
-    .asciz "pozitiv"
-.text
 .globl main
+.section .rodata
+L0:
+    .asciz "negativ"
+L1:
+    .asciz "zero"
+L2:
+    .asciz "pozitiv"
+.data
+L3:
+    .long -17
+.text
 main:
-    movl x, %eax
+    movl L3, %eax
     testl %eax, %eax
-    js e_negativ
-    jz e_zero
-    movl $pozitiv, %edx
-    jmp afiseaza
-e_negativ:
-    movl $negativ, %edx
-    jmp afiseaza
-e_zero:
-    movl $zero, %edx
-afiseaza:
+    js L4
+    je L5
+    movl $L2, %edx
+    jmp L6
+L4:
+    movl $L0, %edx
+    jmp L6
+L5:
+    movl $L1, %edx
+L6:
     subl $8, %esp
     pushl %edx
     call puts

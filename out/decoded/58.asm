@@ -1,58 +1,58 @@
-.data
-n:
-    .long -36
-.section .rodata
-format:
-    .asciz "%u -%u\n"
-mesaj:
-    .asciz "Orice întreg nenul divide 0."
-.text
 .globl main
+.section .rodata
+L0:
+    .asciz "%u -%u\n"
+L1:
+    .asciz "Orice întreg nenul divide 0."
+.data
+L2:
+    .long -36
+.text
 main:
     pushl %ebx
     pushl %esi
     pushl %edi
-    movl n, %esi
+    movl L2, %esi
     testl %esi, %esi
-    jz n_nul
-    jns inceput
+    je L7
+    jns L3
     negl %esi
-inceput:
+L3:
     movl $1, %ebx
     subl $4, %esp
-incearca:
+L4:
     movl %esi, %eax
     xorl %edx, %edx
     divl %ebx
     cmpl %eax, %ebx
-    ja gata
+    ja L6
     testl %edx, %edx
-    jnz urmator
+    jne L5
     movl %eax, %edi
     pushl %ebx
     pushl %ebx
-    pushl $format
+    pushl $L0
     call printf
     addl $12, %esp
     cmpl %ebx, %edi
-    je gata
+    je L6
     pushl %edi
     pushl %edi
-    pushl $format
+    pushl $L0
     call printf
     addl $12, %esp
-urmator:
+L5:
     incl %ebx
-    jmp incearca
-gata:
+    jmp L4
+L6:
     addl $4, %esp
-    jmp iesire
-n_nul:
+    jmp L8
+L7:
     subl $12, %esp
-    pushl $mesaj
+    pushl $L1
     call puts
     addl $16, %esp
-iesire:
+L8:
     popl %edi
     popl %esi
     popl %ebx

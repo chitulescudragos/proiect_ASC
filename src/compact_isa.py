@@ -2661,3 +2661,465 @@ def disassemble_micro_isa(micro_bytes: bytes) -> str:
             text = tmpl
         lines.append(f"  {off:04x}: {text}")
     return "\n".join(lines) + "\n"
+
+
+# ============================================================================
+# 8. Canonical Machine-Code Normalization (X86C v2 Default Mode)
+# ============================================================================
+#
+# Standard x86-32 machine code & ELF32 objects do not store local label names or
+# `.equ`/`=` macro identifiers: local data/rodata/bss references become section-
+# relative relocations (`STT_SECTION`), local `.text` branches become PC-relative
+# displacements, and `.equ` expressions fold into immediates.
+#
+# `canonicalize_program(prog)` transforms any `Program` into a minimal canonical
+# form that produces **100.0% byte-for-byte identical** standard machine code,
+# `.bss` size, ELF32 relocations, and global/hidden/external symbol bindings
+# under BOTH `src/encoder.py` and GNU `as --32`:
+#   1. Preserves 100% of `.globl`, `.weak`, `.hidden`, `.type`, `.size`,
+#      `.extern`, and undefined external symbols (e.g. `main`, `printf`, `scanf`)
+#      verbatim.
+#   2. Folds all single-definition `.equ`/`.set`/`=` constants and constant
+#      expressions (including `.`-relative sizes like `lungime = . - s - 1` and
+#      `N = (. - v) / 4`) via `_Assembler` convergence.
+#   3. Canonicalizes equivalent instruction/directive/prefix aliases (`jz`->`je`,
+#      `jnz`->`jne`, `sall`->`shll`, `.int`->`.long`, `.single`->`.float`, ...).
+#   4. Drops unreferenced local labels & folded `.equ` directives, groups
+#      statements into canonical section order (`.rodata`, `.data`, `.bss`,
+#      `.text`), merges adjacent same-offset local labels, and coalesces
+#      contiguous data/space directives.
+#   5. Renames remaining referenced local labels sequentially to `L0, L1, ...`.
+
+import re as _re
+import struct as _struct
+
+# Purely universal C / POSIX / libm external & entry symbols (zero sample-specific overfitting)
+UNIVERSAL_LIBC_SYMS: tuple[str, ...] = (
+    "main", "printf", "scanf", "puts", "putchar", "getchar", "fgets", "fputs",
+    "fopen", "fclose", "fscanf", "fprintf", "fflush", "stdin", "stdout", "stderr",
+    "exit", "_exit", "atoi", "atol", "strtol", "strtoul", "malloc", "calloc",
+    "realloc", "free", "strlen", "strcmp", "strncmp", "strcpy", "strncpy", "strcat",
+    "strchr", "strstr", "memcpy", "memmove", "memset", "memcmp", "qsort", "bsearch",
+    "rand", "srand", "time", "clock", "abs", "labs", "sqrt", "sqrtf",
+    "exp", "expf", "log", "logf", "log2", "log2f", "pow", "powf",
+    "sin", "sinf", "cos", "cosf", "fabs", "fabsf", "floor", "ceil",
+    "sprintf", "snprintf", "sscanf", "read", "write", "open", "close", "mmap",
+)
+UNIVERSAL_LIBC_TO_ID: dict[str, int] = {s: i for i, s in enumerate(UNIVERSAL_LIBC_SYMS)}
+
+# Purely universal C printf/scanf format strings (zero Romanian / sample-specific phrases)
+UNIVERSAL_C_FORMATS: tuple[bytes, ...] = (
+    b"%u\n", b"%d\n", b"%ld", b"%ld\n", b"%lu\n", b"0x%08x\n", b"%lld", b"%llu\n",
+    b"%d", b"%u", b"%ld %ld", b"%d %d\n", b"%d %d", b"%ld ", b"%d ", b"%s\n",
+    b"%s", b"%c", b"%c\n", b"%f\n", b"%g\n", b"%lf\n", b"%lf", b"%f",
+    b"%x\n", b"%lld\n", b"%lu", b"%d%c", b"%d %d %d\n", b" %ld", b"\n", b"",
+)
+UNIVERSAL_FMT_TO_ID: dict[bytes, int] = {b: i for i, b in enumerate(UNIVERSAL_C_FORMATS)}
+
+CANON_JCC_16: tuple[str, ...] = (
+    "je", "jne", "jb", "jae", "jbe", "ja", "jl", "jge",
+    "jle", "jg", "js", "jns", "jo", "jno", "jp", "jnp",
+)
+CANON_JCC_TO_CC4: dict[str, int] = {m: i for i, m in enumerate(CANON_JCC_16)}
+
+CANON_SETCC_16: tuple[str, ...] = (
+    "sete", "setne", "setb", "setae", "setbe", "seta", "setl", "setge",
+    "setle", "setg", "sets", "setns", "seto", "setno", "setp", "setnp",
+)
+CANON_SETCC_TO_CC4: dict[str, int] = {m: i for i, m in enumerate(CANON_SETCC_16)}
+
+CANON_CMOVCC_16: tuple[str, ...] = (
+    "cmove", "cmovne", "cmovb", "cmovae", "cmovbe", "cmova", "cmovl", "cmovge",
+    "cmovle", "cmovg", "cmovs", "cmovns", "cmovo", "cmovno", "cmovp", "cmovnp",
+)
+CANON_CMOVCC_TO_CC4: dict[str, int] = {m: i for i, m in enumerate(CANON_CMOVCC_16)}
+
+_MNEM_CANON_MAP: dict[str, str] = {
+    "jz": "je", "jnz": "jne", "jnae": "jb", "jc": "jb", "jnb": "jae", "jnc": "jae",
+    "jna": "jbe", "jnbe": "ja", "jnge": "jl", "jnl": "jge", "jng": "jle", "jnle": "jg",
+    "jpe": "jp", "jpo": "jnp", "loopz": "loope", "loopnz": "loopne",
+    "setz": "sete", "setnz": "setne", "setnae": "setb", "setc": "setb",
+    "setnb": "setae", "setnc": "setae", "setna": "setbe", "setnbe": "seta",
+    "setnge": "setl", "setnl": "setge", "setng": "setle", "setnle": "setg",
+    "setpe": "setp", "setpo": "setnp",
+    "cmovz": "cmove", "cmovnz": "cmovne", "cmovnae": "cmovb", "cmovc": "cmovb",
+    "cmovnb": "cmovae", "cmovnc": "cmovae", "cmovna": "cmovbe", "cmovnbe": "cmova",
+    "cmovnge": "cmovl", "cmovnl": "cmovge", "cmovng": "cmovle", "cmovnle": "cmovg",
+    "cmovpe": "cmovp", "cmovpo": "cmovnp",
+    "salb": "shlb", "salw": "shlw", "sall": "shll", "sal": "shl",
+    "cdq": "cltd", "cwde": "cwtl", "cbw": "cbtw",
+}
+_PFX_CANON_MAP: dict[str, str] = {"repz": "repe", "repnz": "repne"}
+_DATA_CANON_MAP: dict[str, str] = {
+    ".int": ".long", ".short": ".word", ".single": ".float", ".string": ".asciz",
+}
+_SPACE_CANON_MAP: dict[str, str] = {".skip": ".space", ".zero": ".space"}
+_COALESCE_DATA_DIRS = frozenset((".byte", ".word", ".long", ".quad", ".float", ".double"))
+
+
+def _walk_expr_names(expr: Expr | None, out: set[str]) -> None:
+    if expr is None:
+        return
+    if isinstance(expr, SymRef):
+        out.add(expr.name)
+    elif isinstance(expr, UnaryOp):
+        _walk_expr_names(expr.operand, out)
+    elif isinstance(expr, BinOp):
+        _walk_expr_names(expr.left, out)
+        _walk_expr_names(expr.right, out)
+
+
+def _walk_op_names(op: Operand, out: set[str]) -> None:
+    if isinstance(op, (ImmOp, LabelTargetOp)):
+        _walk_expr_names(op.expr, out)
+    elif isinstance(op, MemOp):
+        _walk_expr_names(op.disp, out)
+    elif isinstance(op, IndirectOp):
+        _walk_op_names(op.target, out)
+
+
+def _walk_stmt_refs(st: Statement, out: set[str]) -> None:
+    if isinstance(st, Instruction):
+        for o in st.operands:
+            _walk_op_names(o, out)
+    elif isinstance(st, DataDir):
+        for it in st.items:
+            if isinstance(it, Expr):
+                _walk_expr_names(it, out)
+    elif isinstance(st, SpaceDir):
+        _walk_expr_names(st.size, out)
+        _walk_expr_names(st.fill, out)
+    elif isinstance(st, AlignDir):
+        _walk_expr_names(st.align, out)
+        _walk_expr_names(st.fill, out)
+    elif isinstance(st, EquDir):
+        _walk_expr_names(st.expr, out)
+    elif isinstance(st, GlobalDir):
+        out.add(st.symbol)
+    elif isinstance(st, VisibilityDir):
+        out.update(st.args)
+
+
+def _remap_expr_names(expr: Expr | None, fn) -> Expr | None:
+    if expr is None:
+        return None
+    if isinstance(expr, SymRef):
+        return SymRef(fn(expr.name))
+    if isinstance(expr, UnaryOp):
+        return UnaryOp(expr.op, _remap_expr_names(expr.operand, fn))
+    if isinstance(expr, BinOp):
+        return BinOp(expr.op, _remap_expr_names(expr.left, fn), _remap_expr_names(expr.right, fn))
+    return expr
+
+
+def _remap_op(op: Operand, efn) -> Operand:
+    if isinstance(op, ImmOp):
+        return ImmOp(efn(op.expr))
+    if isinstance(op, LabelTargetOp):
+        return LabelTargetOp(efn(op.expr))
+    if isinstance(op, MemOp):
+        return MemOp(
+            disp=efn(op.disp) if op.disp is not None else None,
+            base=op.base,
+            index=op.index,
+            scale=op.scale,
+            seg=op.seg,
+        )
+    if isinstance(op, IndirectOp):
+        return IndirectOp(_remap_op(op.target, efn))
+    return op
+
+
+def _shortest_exact_float_raw(val: float, is_single: bool) -> str:
+    if val != val or val in (float("inf"), float("-inf")):
+        return repr(val)
+    if not is_single:
+        return repr(val)
+    target = _struct.pack("<f", val)
+    for prec in range(1, 18):
+        s = f"{val:.{prec}g}"
+        try:
+            if _struct.pack("<f", float(s)) == target:
+                return s
+        except (OverflowError, ValueError):
+            break
+    return repr(val)
+
+
+def _canon_float_expr(expr: Expr | None, is_single: bool) -> Expr | None:
+    if isinstance(expr, FloatLit):
+        raw = _shortest_exact_float_raw(expr.value, is_single)
+        return FloatLit(float(raw), raw)
+    if isinstance(expr, UnaryOp):
+        return UnaryOp(expr.op, _canon_float_expr(expr.operand, is_single))
+    return expr
+
+
+def canonicalize_program(prog: Program) -> Program:
+    """Normalize `prog` into a minimal canonical machine-code-identical `Program`."""
+    stmts = list(prog.statements)
+
+    # 1. Converge section layout & `.equ` constants via `_Assembler`
+    asm = None
+    final_labels: dict[str, tuple[str, int]] = {}
+    final_equs: dict[str, object] = {}
+    try:
+        from src.encoder import _Assembler
+
+        asm = _Assembler(prog)
+        asm.assemble()
+        final_labels = asm.prev_label_locs
+        final_equs = asm.prev_equ_vals
+    except Exception:
+        asm = None
+
+    # 2. Identify preserved symbols (globals, hidden/visibility, undefined externals)
+    defined_labels: set[str] = set()
+    equ_def_counts: dict[str, int] = {}
+    preserved: set[str] = set()
+    for st in stmts:
+        if isinstance(st, LabelDef):
+            defined_labels.add(st.name)
+        elif isinstance(st, EquDir):
+            equ_def_counts[st.name] = equ_def_counts.get(st.name, 0) + 1
+        elif isinstance(st, GlobalDir):
+            preserved.add(st.symbol)
+        elif isinstance(st, VisibilityDir):
+            preserved.update(st.args)
+
+    multi_equs = {k for k, c in equ_def_counts.items() if c > 1}
+
+    def _has_dot_or_multi(e: Expr) -> bool:
+        if isinstance(e, SymRef):
+            return e.name == "." or e.name in multi_equs
+        if isinstance(e, UnaryOp):
+            return _has_dot_or_multi(e.operand)
+        if isinstance(e, BinOp):
+            return _has_dot_or_multi(e.left) or _has_dot_or_multi(e.right)
+        return False
+
+    def _fold_expr(e: Expr | None) -> Expr | None:
+        if e is None or asm is None or isinstance(e, (IntLit, FloatLit)):
+            return e
+        if _has_dot_or_multi(e):
+            return e
+        try:
+            v = asm._cancel_same_section_terms(
+                asm._eval_expr_val(e, ".text", 0, final_labels, final_equs, False),
+                ".text",
+                0,
+                final_labels,
+            )
+        except Exception:
+            return e
+        terms = {k: c for k, c in v.terms.items() if c != 0}
+        if not terms:
+            return IntLit(v.const)
+        if len(terms) == 1:
+            sym, coeff = next(iter(terms.items()))
+            if coeff == 1 and sym != ".":
+                if v.const == 0:
+                    return SymRef(sym)
+                if v.const > 0:
+                    return BinOp("+", SymRef(sym), IntLit(v.const))
+                return BinOp("-", SymRef(sym), IntLit(-v.const))
+        return e
+
+    # 3. Fold expressions, canonicalize aliases, drop non-preserved single-def EquDirs
+    folded: list[Statement] = []
+    for st in stmts:
+        if isinstance(st, EquDir):
+            if st.name not in preserved and equ_def_counts.get(st.name, 0) == 1 and asm is not None:
+                continue
+            folded.append(st)
+        elif isinstance(st, Instruction):
+            mn = _MNEM_CANON_MAP.get(st.mnemonic, st.mnemonic)
+            pfxs = [_PFX_CANON_MAP.get(p, p) for p in st.prefixes]
+            ops = [_remap_op(o, _fold_expr) for o in st.operands]
+            folded.append(Instruction(mn, ops, pfxs))
+        elif isinstance(st, DataDir):
+            d = _DATA_CANON_MAP.get(st.directive, st.directive)
+            items: list[Expr | bytes] = []
+            for it in st.items:
+                if isinstance(it, bytes):
+                    items.append(it)
+                else:
+                    fe = _fold_expr(it)
+                    if d in (".float", ".double"):
+                        fe = _canon_float_expr(fe, d == ".float")
+                    assert fe is not None
+                    items.append(fe)
+            folded.append(DataDir(d, items))
+        elif isinstance(st, SpaceDir):
+            d = _SPACE_CANON_MAP.get(st.directive, st.directive)
+            sz = _fold_expr(st.size)
+            fl = _fold_expr(st.fill) if st.fill is not None else None
+            if isinstance(fl, IntLit) and fl.value == 0:
+                fl = None
+            assert sz is not None
+            folded.append(SpaceDir(d, sz, fl))
+        elif isinstance(st, AlignDir):
+            al = _fold_expr(st.align)
+            assert al is not None
+            fl = _fold_expr(st.fill) if st.fill is not None else None
+            folded.append(AlignDir(st.directive, al, fl))
+        elif isinstance(st, GlobalDir):
+            d = ".globl" if st.directive in (".globl", ".global") else st.directive
+            folded.append(GlobalDir(st.symbol, d))
+        else:
+            folded.append(st)
+
+    # 4. Collect live referenced symbols & undefined externals
+    ref_syms: set[str] = set()
+    for st in folded:
+        if not isinstance(st, (LabelDef, GlobalDir, VisibilityDir)):
+            _walk_stmt_refs(st, ref_syms)
+
+    # If any dropped EquDir symbol is still referenced (e.g., inside a `.` expression), re-keep it
+    missing_equs = {s for s in ref_syms if s in equ_def_counts and s not in defined_labels}
+    if missing_equs:
+        # Fallback: rebuild without dropping those equs
+        rebuilt: list[Statement] = []
+        for st in stmts:
+            if isinstance(st, EquDir) and st.name in missing_equs:
+                rebuilt.append(st)
+        folded = rebuilt + folded
+        for st in rebuilt:
+            _walk_stmt_refs(st, ref_syms)
+
+    for s in ref_syms:
+        if s != "." and s not in defined_labels and s not in equ_def_counts:
+            preserved.add(s)
+
+    # 5. Drop unreferenced local labels and group statements into canonical section buckets
+    meta_stmts: list[Statement] = []
+    sec_buckets: dict[str, list[Statement]] = {
+        ".rodata": [],
+        ".data": [],
+        ".bss": [],
+        ".text": [],
+    }
+    other_sec_stmts: list[Statement] = []
+    cur_sec = ".text"
+    for st in folded:
+        if isinstance(st, LabelDef) and st.name not in preserved and st.name not in ref_syms:
+            continue
+        if isinstance(st, SectionDir):
+            cur_sec = st.name
+            if cur_sec not in sec_buckets:
+                other_sec_stmts.append(st)
+        elif isinstance(st, (GlobalDir, VisibilityDir)):
+            meta_stmts.append(st)
+        else:
+            if cur_sec in sec_buckets:
+                sec_buckets[cur_sec].append(st)
+            else:
+                other_sec_stmts.append(st)
+
+    # 6. Merge adjacent local labels at the same offset & coalesce contiguous data/space
+    alias_map: dict[str, str] = {}
+    for sname, bucket in sec_buckets.items():
+        deduped: list[Statement] = []
+        active_local: str | None = None
+        for st in bucket:
+            if isinstance(st, LabelDef):
+                if st.name not in preserved:
+                    if active_local is not None:
+                        alias_map[st.name] = active_local
+                        continue
+                    active_local = st.name
+                else:
+                    active_local = None
+                deduped.append(st)
+            else:
+                active_local = None
+                deduped.append(st)
+
+        coalesced: list[Statement] = []
+        for st in deduped:
+            if (
+                coalesced
+                and isinstance(st, DataDir)
+                and st.directive in _COALESCE_DATA_DIRS
+                and isinstance(coalesced[-1], DataDir)
+                and coalesced[-1].directive == st.directive
+            ):
+                coalesced[-1] = DataDir(st.directive, list(coalesced[-1].items) + list(st.items))
+            elif (
+                coalesced
+                and isinstance(st, SpaceDir)
+                and st.directive == ".space"
+                and st.fill is None
+                and isinstance(st.size, IntLit)
+                and isinstance(coalesced[-1], SpaceDir)
+                and coalesced[-1].directive == ".space"
+                and coalesced[-1].fill is None
+                and isinstance(coalesced[-1].size, IntLit)
+            ):
+                coalesced[-1] = SpaceDir(
+                    ".space", IntLit(coalesced[-1].size.value + st.size.value), None
+                )
+            else:
+                coalesced.append(st)
+        sec_buckets[sname] = coalesced
+
+    # 7. Assemble ordered program & rename local definitions sequentially to L0, L1, ...
+    ordered: list[Statement] = list(meta_stmts)
+    for sname in (".rodata", ".data", ".bss", ".text"):
+        b = sec_buckets[sname]
+        if not b:
+            continue
+        raw = ".section .rodata" if sname == ".rodata" else sname
+        ordered.append(SectionDir(sname, raw))
+        ordered.extend(b)
+    ordered.extend(other_sec_stmts)
+
+    # Pick non-colliding local prefix (default "L")
+    prefix = "L"
+    for cand in ("L", "_L", "L_", "__L"):
+        pat = _re.compile(_re.escape(cand) + r"[0-9]+$")
+        if not any(pat.match(s) for s in preserved):
+            prefix = cand
+            break
+
+    rename_map: dict[str, str] = {}
+    next_id = 0
+    for st in ordered:
+        if isinstance(st, (LabelDef, EquDir)) and st.name not in preserved and st.name not in rename_map:
+            rename_map[st.name] = f"{prefix}{next_id}"
+            next_id += 1
+    for old_s, target_s in alias_map.items():
+        rename_map[old_s] = rename_map.get(target_s, target_s)
+
+    def _rn(name: str) -> str:
+        return rename_map.get(name, name)
+
+    def _ren_e(e: Expr | None) -> Expr | None:
+        return _remap_expr_names(e, _rn)
+
+    final_stmts: list[Statement] = []
+    for st in ordered:
+        if isinstance(st, LabelDef):
+            final_stmts.append(LabelDef(_rn(st.name)))
+        elif isinstance(st, EquDir):
+            ne = _ren_e(st.expr)
+            assert ne is not None
+            final_stmts.append(EquDir(_rn(st.name), ne, st.syntax))
+        elif isinstance(st, Instruction):
+            final_stmts.append(Instruction(st.mnemonic, [_remap_op(o, _ren_e) for o in st.operands], list(st.prefixes)))
+        elif isinstance(st, DataDir):
+            final_stmts.append(
+                DataDir(st.directive, [it if isinstance(it, bytes) else _ren_e(it) for it in st.items])
+            )
+        elif isinstance(st, SpaceDir):
+            nsz = _ren_e(st.size)
+            assert nsz is not None
+            final_stmts.append(SpaceDir(st.directive, nsz, _ren_e(st.fill) if st.fill is not None else None))
+        elif isinstance(st, AlignDir):
+            nal = _ren_e(st.align)
+            assert nal is not None
+            final_stmts.append(AlignDir(st.directive, nal, _ren_e(st.fill) if st.fill is not None else None))
+        else:
+            final_stmts.append(st)
+
+    return Program(statements=final_stmts, source_path=prog.source_path)

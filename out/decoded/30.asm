@@ -1,33 +1,32 @@
+.globl main
 .data
-v:
+L0:
     .long -4, 7, 7, 9, -5, 9, 3, 9
-n = (. - v) / 4
-format:
+L1:
     .asciz "Maxim = %d, apariții = %u\n"
 .text
-.globl main
 main:
-    movl v, %eax
+    movl L0, %eax
     movl $1, %edx
     movl $1, %ecx
-urmatorul:
-    cmpl $n, %ecx
-    jae rezultat
-    cmpl %eax, v(, %ecx, 4)
-    jl avanseaza
-    je inca_o_aparitie
-    movl v(, %ecx, 4), %eax
+L2:
+    cmpl $8, %ecx
+    jae L5
+    cmpl %eax, L0(, %ecx, 4)
+    jl L4
+    je L3
+    movl L0(, %ecx, 4), %eax
     movl $1, %edx
-    jmp avanseaza
-inca_o_aparitie:
+    jmp L4
+L3:
     incl %edx
-avanseaza:
+L4:
     incl %ecx
-    jmp urmatorul
-rezultat:
+    jmp L2
+L5:
     pushl %edx
     pushl %eax
-    pushl $format
+    pushl $L1
     call printf
     addl $12, %esp
     xorl %eax, %eax

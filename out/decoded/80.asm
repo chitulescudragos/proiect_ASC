@@ -1,14 +1,15 @@
+.globl main
 .data
-x:
+L0:
     .long 2
-y:
+L1:
     .long 3
-s:
+L2:
     .space 4
-format:
+L3:
     .asciz "s = %ld, EAX = %ld, EBX = %ld\n"
 .text
-add:
+L4:
     pushl %ebp
     movl %esp, %ebp
     pushl %ebx
@@ -19,7 +20,6 @@ add:
     popl %ebx
     popl %ebp
     ret
-.globl main
 main:
     pushl %ebp
     movl %esp, %ebp
@@ -28,17 +28,16 @@ main:
     movl $5, %eax
     movl $6, %ebx
     pushl %eax
-    pushl $s
-    pushl y
-    pushl x
-    call add
+    pushl $L2
+    pushl L1
+    pushl L0
+    call L4
     addl $12, %esp
     popl %eax
-dupa_apel:
     pushl %ebx
     pushl %eax
-    pushl s
-    pushl $format
+    pushl L2
+    pushl $L3
     call printf
     movl -4(%ebp), %ebx
     xorl %eax, %eax

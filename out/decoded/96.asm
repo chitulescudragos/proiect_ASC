@@ -1,49 +1,49 @@
-.bss
-n:
-    .space 4
-.section .rodata
-citire:
-    .asciz "%ld"
-afisare:
-    .asciz "%ld\n"
-eroare:
-    .asciz "Date invalide sau memorie insuficientă."
-.text
 .globl perfect
 .globl main
+.section .rodata
+L0:
+    .asciz "%ld"
+L1:
+    .asciz "%ld\n"
+L2:
+    .asciz "Date invalide sau memorie insuficientă."
+.bss
+L3:
+    .space 4
+.text
 perfect:
     pushl %ebp
     movl %esp, %ebp
     pushl %ebx
     cmpl $2, 8(%ebp)
-    jl imperfect
+    jl L7
     movl $1, %ebx
     movl $2, %ecx
-pereche:
+L4:
     movl 8(%ebp), %eax
     xorl %edx, %edx
     divl %ecx
     cmpl %ecx, %eax
-    jb compara
+    jb L6
     testl %edx, %edx
-    jnz urmatorul
+    jne L5
     addl %ecx, %ebx
     cmpl %ecx, %eax
-    je compara
+    je L6
     addl %eax, %ebx
     cmpl 8(%ebp), %ebx
-    ja imperfect
-urmatorul:
+    ja L7
+L5:
     incl %ecx
-    jmp pereche
-compara:
+    jmp L4
+L6:
     xorl %eax, %eax
     cmpl 8(%ebp), %ebx
     sete %al
-    jmp gata
-imperfect:
+    jmp L8
+L7:
     xorl %eax, %eax
-gata:
+L8:
     popl %ebx
     leave
     ret
@@ -55,67 +55,67 @@ main:
     pushl %edi
     subl $4, %esp
     xorl %ebx, %ebx
-    pushl $n
-    pushl $citire
+    pushl $L3
+    pushl $L0
     call scanf
     addl $8, %esp
     cmpl $1, %eax
-    jne invalid
-    cmpl $0, n
-    jl invalid
-    je scrie
+    jne L13
+    cmpl $0, L3
+    jl L13
+    je L11
     pushl $4
-    pushl n
+    pushl L3
     call calloc
     addl $8, %esp
     testl %eax, %eax
-    jz invalid
+    je L13
     movl %eax, %esi
     xorl %edi, %edi
-citeste:
+L9:
     leal (%esi, %edi, 4), %eax
     pushl %eax
-    pushl $citire
+    pushl $L0
     call scanf
     addl $8, %esp
     cmpl $1, %eax
-    jne vector_incomplet
+    jne L12
     incl %edi
-    cmpl n, %edi
-    jl citeste
+    cmpl L3, %edi
+    jl L9
     xorl %edi, %edi
-numara:
+L10:
     subl $4, %esp
     pushl (%esi, %edi, 4)
     call perfect
     addl $8, %esp
     addl %eax, %ebx
     incl %edi
-    cmpl n, %edi
-    jl numara
+    cmpl L3, %edi
+    jl L10
     subl $4, %esp
     pushl %esi
     call free
     addl $8, %esp
-scrie:
+L11:
     pushl %ebx
-    pushl $afisare
+    pushl $L1
     call printf
     addl $8, %esp
     xorl %eax, %eax
-    jmp sfarsit
-vector_incomplet:
+    jmp L14
+L12:
     subl $4, %esp
     pushl %esi
     call free
     addl $8, %esp
-invalid:
+L13:
     subl $4, %esp
-    pushl $eroare
+    pushl $L2
     call puts
     addl $8, %esp
     movl $1, %eax
-sfarsit:
+L14:
     addl $4, %esp
     popl %edi
     popl %esi

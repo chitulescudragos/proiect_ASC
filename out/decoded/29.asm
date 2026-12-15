@@ -1,47 +1,47 @@
+.globl main
 .section .rodata
-citire:
+L0:
     .asciz "%lld"
-da:
+L1:
     .asciz "PRIM"
-nu:
+L2:
     .asciz "NEPRIM"
 .bss
-n:
+L3:
     .space 8
 .text
-.globl main
 main:
     pushl %ebx
-    pushl $n
-    pushl $citire
+    pushl $L3
+    pushl $L0
     call scanf
     addl $8, %esp
     cmpl $1, %eax
-    jne invalid
-    cmpl $0, n + 4
-    jne invalid
-    movl n, %ecx
+    jne L8
+    cmpl $0, L3 + 4
+    jne L8
+    movl L3, %ecx
     cmpl $2, %ecx
-    jb neprim
-    je prim
+    jb L6
+    je L5
     subl $2, %ecx
     cmpl $65534, %ecx
-    jbe incearca
+    jbe L4
     movl $65534, %ecx
-incearca:
+L4:
     leal 1(%ecx), %ebx
-    movl n, %eax
+    movl L3, %eax
     xorl %edx, %edx
     divl %ebx
     testl %edx, %edx
-    jz neprim
-    loop incearca
-prim:
-    movl $da, %eax
-    jmp afiseaza
-neprim:
-    movl $nu, %eax
-afiseaza:
+    je L6
+    loop L4
+L5:
+    movl $L1, %eax
+    jmp L7
+L6:
+    movl $L2, %eax
+L7:
     subl $4, %esp
     pushl %eax
     call puts
@@ -49,7 +49,7 @@ afiseaza:
     xorl %eax, %eax
     popl %ebx
     ret
-invalid:
+L8:
     movl $1, %eax
     popl %ebx
     ret

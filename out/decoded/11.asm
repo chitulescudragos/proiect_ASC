@@ -1,5 +1,5 @@
-.text
 .globl main
+.text
 main:
     movl $12, %eax
     movl $10, %ebx
@@ -10,9 +10,7 @@ main:
     movl %eax, %esi
     xorl %ebx, %esi
     testl %ebx, %eax
-dupa_test:
     andl %ebx, %eax
-rezultat:
     movl $1, %eax
     movl $0, %ebx
     int $128

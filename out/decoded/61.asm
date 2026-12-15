@@ -1,49 +1,48 @@
-.data
-v:
-    .long 14, -3, 5, 6, 1
-.equ n, (. - v) / 4
-.section .rodata
-format:
-    .asciz "Suma = %lld, cât = %d, rest = %d\n"
-mesaj:
-    .asciz "Vectorul gol nu are medie."
-.text
 .globl main
+.section .rodata
+L0:
+    .asciz "Suma = %lld, cât = %d, rest = %d\n"
+L1:
+    .asciz "Vectorul gol nu are medie."
+.data
+L2:
+    .long 14, -3, 5, 6, 1
+.text
 main:
     pushl %esi
     pushl %edi
-    movl $n, %ecx
+    movl $5, %ecx
     testl %ecx, %ecx
-    jz gol
+    je L4
     xorl %esi, %esi
     xorl %edi, %edi
-aduna:
+L3:
     decl %ecx
-    movl v(, %ecx, 4), %eax
+    movl L2(, %ecx, 4), %eax
     cltd
     addl %eax, %esi
     adcl %edx, %edi
     testl %ecx, %ecx
-    jnz aduna
+    jne L3
     movl %esi, %eax
     movl %edi, %edx
-    movl $n, %ecx
+    movl $5, %ecx
     idivl %ecx
     pushl %edx
     pushl %eax
     pushl %edi
     pushl %esi
-    pushl $format
+    pushl $L0
     call printf
     addl $20, %esp
     xorl %eax, %eax
-    jmp iesire
-gol:
-    pushl $mesaj
+    jmp L5
+L4:
+    pushl $L1
     call puts
     addl $4, %esp
     movl $1, %eax
-iesire:
+L5:
     popl %edi
     popl %esi
     ret

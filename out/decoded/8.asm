@@ -1,14 +1,13 @@
-.section .rodata
-salut:
-    .asciz "Hello, world!\n"
-.equ lungime, . - salut - 1
-.text
 .globl main
+.section .rodata
+L0:
+    .asciz "Hello, world!\n"
+.text
 main:
     movl $4, %eax
     movl $1, %ebx
-    movl $salut, %ecx
-    movl $lungime, %edx
+    movl $L0, %ecx
+    movl $14, %edx
     int $128
     movl $1, %eax
     movl $0, %ebx

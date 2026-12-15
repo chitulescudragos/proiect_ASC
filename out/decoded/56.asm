@@ -1,26 +1,26 @@
-.data
-n:
-    .long 891
-.section .rodata
-format:
-    .asciz "%u\n"
-.text
 .globl main
+.section .rodata
+L0:
+    .asciz "%u\n"
+.data
+L1:
+    .long 891
+.text
 main:
-    movl n, %eax
+    movl L1, %eax
     xorl %ecx, %ecx
     testl %eax, %eax
-    jz rezultat
-scurteaza_grupurile:
+    je L3
+L2:
     movl %eax, %edx
     shrl $1, %edx
     incl %ecx
     andl %edx, %eax
-    jnz scurteaza_grupurile
-rezultat:
+    jne L2
+L3:
     subl $4, %esp
     pushl %ecx
-    pushl $format
+    pushl $L0
     call printf
     addl $12, %esp
     xorl %eax, %eax

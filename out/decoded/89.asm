@@ -1,25 +1,24 @@
+.globl main
 .data
-number:
-    .float 2.718281828
-logResult:
+L0:
+    .float 2.7182817459106445
+L1:
     .space 4
-format:
+L2:
     .asciz "%.8f\n"
 .text
-.globl main
 main:
     pushl %ebp
     movl %esp, %ebp
     subl $8, %esp
-    flds number
+    flds L0
     fstps (%esp)
     call logf
-    fstps logResult
-et_exit:
-    flds logResult
+    fstps L1
+    flds L1
     subl $16, %esp
     fstpl 4(%esp)
-    movl $format, (%esp)
+    movl $L2, (%esp)
     call printf
     xorl %eax, %eax
     leave

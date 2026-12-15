@@ -1,26 +1,26 @@
-.data
-n:
-    .long 16
-.section .rodata
-format:
-    .asciz "%llu\n"
-.text
 .globl main
+.section .rodata
+L0:
+    .asciz "%llu\n"
+.data
+L1:
+    .long 16
+.text
 main:
-    movl n, %eax
+    movl L1, %eax
     movl %eax, %ecx
     movl $1, %eax
     xorl %edx, %edx
-compara:
+L2:
     cmpl %ecx, %eax
-    ja rezultat
+    ja L3
     shll $1, %eax
-    jnc compara
+    jae L2
     movl $1, %edx
-rezultat:
+L3:
     pushl %edx
     pushl %eax
-    pushl $format
+    pushl $L0
     call printf
     addl $12, %esp
     xorl %eax, %eax

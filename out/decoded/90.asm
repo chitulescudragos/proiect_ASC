@@ -1,30 +1,30 @@
+.globl main
 .data
-patrat:
+L0:
     .float 9.0
-exponent:
+L1:
     .float 1.0
-radical:
+L2:
     .space 8
-format:
+L3:
     .asciz "sqrtf(9) = %.6f, expf(1) = %.6f\n"
 .text
-.globl main
 main:
     pushl %ebp
     movl %esp, %ebp
     subl $8, %esp
-    flds patrat
+    flds L0
     fstps (%esp)
     call sqrtf
-    fstpl radical
-    flds exponent
+    fstpl L2
+    flds L1
     fstps (%esp)
     call expf
     subl $32, %esp
     fstpl 12(%esp)
-    fldl radical
+    fldl L2
     fstpl 4(%esp)
-    movl $format, (%esp)
+    movl $L3, (%esp)
     call printf
     xorl %eax, %eax
     leave

@@ -1,39 +1,38 @@
-.data
-v:
-    .long -10, -2, 0, 8, 23, 38, 51
-.equ n, (. - v) / 4
-cautat:
-    .long 23
-.section .rodata
-format:
-    .asciz "%d\n"
-.text
 .globl main
+.section .rodata
+L0:
+    .asciz "%d\n"
+.data
+L1:
+    .long -10, -2, 0, 8, 23, 38, 51
+L2:
+    .long 23
+.text
 main:
     pushl %esi
-    movl cautat, %esi
+    movl L2, %esi
     xorl %ecx, %ecx
-    movl $n, %edx
-cauta:
+    movl $7, %edx
+L3:
     cmpl %edx, %ecx
-    jae absent
+    jae L5
     movl %edx, %eax
     subl %ecx, %eax
     shrl $1, %eax
     addl %ecx, %eax
-    cmpl v(, %eax, 4), %esi
-    je rezultat
-    jl in_stanga
+    cmpl L1(, %eax, 4), %esi
+    je L6
+    jl L4
     leal 1(%eax), %ecx
-    jmp cauta
-in_stanga:
+    jmp L3
+L4:
     movl %eax, %edx
-    jmp cauta
-absent:
+    jmp L3
+L5:
     movl $-1, %eax
-rezultat:
+L6:
     pushl %eax
-    pushl $format
+    pushl $L0
     call printf
     addl $8, %esp
     popl %esi

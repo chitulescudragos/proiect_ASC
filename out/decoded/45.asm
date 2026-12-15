@@ -1,8 +1,8 @@
+.globl main
 .section .rodata
-format:
+L0:
     .asciz "%u\n"
 .text
-.globl main
 main:
     pushl %ebx
     movl $53, %eax
@@ -12,9 +12,8 @@ main:
     movl %ebx, %edx
     shll $4, %edx
     addl %edx, %ecx
-rezultat:
     pushl %ecx
-    pushl $format
+    pushl $L0
     call printf
     addl $8, %esp
     popl %ebx

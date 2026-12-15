@@ -1,22 +1,22 @@
-.section .rodata
-format:
-    .asciz "%ld "
-.text
 .globl proc
 .globl main
+.section .rodata
+L0:
+    .asciz "%ld "
+.text
 proc:
     pushl %ebp
     movl %esp, %ebp
     pushl 8(%ebp)
-    pushl $format
+    pushl $L0
     call printf
     movl 8(%ebp), %eax
     testl %eax, %eax
-    jz gata
+    je L1
     decl %eax
     movl %eax, (%esp)
     call proc
-gata:
+L1:
     leave
     ret
 main:

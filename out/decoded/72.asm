@@ -1,23 +1,23 @@
+.globl main
 .data
-n:
+L0:
     .long 2147483648
-format:
+L1:
     .asciz "%llu\n"
 .text
-.globl main
 main:
-    movl n, %eax
+    movl L0, %eax
     xorl %edx, %edx
     bsrl %eax, %ecx
     movl $1, %eax
-    jz rezultat
+    je L2
     shll %cl, %eax
     addl %eax, %eax
     adcl $0, %edx
-rezultat:
+L2:
     pushl %edx
     pushl %eax
-    pushl $format
+    pushl $L1
     call printf
     addl $12, %esp
     xorl %eax, %eax
