@@ -7,6 +7,7 @@ Usage examples:
     python3 -m src.cli verify tests/asm
     python3 -m src.cli benchmark tests/asm
     python3 -m src.cli build-all --input tests/asm --zip assembly_to_machine_code.zip --out out
+    python3 -m src.cli ui --port 8000
 """
 
 from __future__ import annotations
@@ -624,6 +625,18 @@ def cmd_build_all(args: argparse.Namespace) -> int:
             temp_extract_dir.cleanup()
 
 
+def cmd_ui(args: argparse.Namespace) -> int:
+    from src.web_ui import run_server
+
+    return int(
+        run_server(
+            host=args.host,
+            port=args.port,
+            open_browser=not bool(args.no_browser),
+        )
+    )
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python3 -m src.cli",
@@ -672,6 +685,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p_bld.add_argument("--out", default="out", help="Output directory (default: out)")
     p_bld.set_defaults(func=cmd_build_all)
+
+    p_ui = sub.add_parser("ui", help="Launch local offline Romanian Web UI for encoding, decoding & exploring")
+    p_ui.add_argument("--host", default="127.0.0.1", help="Bind host address (default: 127.0.0.1)")
+    p_ui.add_argument("--port", type=int, default=8000, help="Bind TCP port (default: 8000)")
+    p_ui.add_argument("--no-browser", action="store_true", help="Start server without auto-opening browser")
+    p_ui.set_defaults(func=cmd_ui)
 
     return parser
 

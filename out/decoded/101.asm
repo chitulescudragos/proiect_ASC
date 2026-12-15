@@ -1,5 +1,5 @@
-.globl proc
 .globl main
+.globl proc
 .section .rodata
 L0:
     .asciz "%ld "

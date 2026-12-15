@@ -1,5 +1,5 @@
-.globl perfect
 .globl main
+.globl perfect
 .section .rodata
 L0:
     .asciz "%ld"

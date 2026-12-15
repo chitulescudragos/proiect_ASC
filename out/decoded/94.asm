@@ -1,5 +1,5 @@
-.globl entropy
 .globl main
+.globl entropy
 .data
 L0:
     .float 0.5, 0.25, 0.25, 0.0

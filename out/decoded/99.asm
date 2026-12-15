@@ -1,5 +1,5 @@
-.globl aduna
 .globl main
+.globl aduna
 .section .rodata
 L0:
     .asciz "s = %ld, s1 = %ld\n"

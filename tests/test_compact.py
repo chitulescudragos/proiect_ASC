@@ -3,21 +3,33 @@
 from __future__ import annotations
 
 import inspect
+import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+import zlib
 
 from src.cli import _standard_payload_bytes, compare_elf_snapshots, main as cli_main, parse_elf32_relocatable
 from src.compact_codec import (
+    HEADER_MAGIC_V1,
+    HEADER_MAGIC_V2,
+    HEADER_MAGIC_V3,
+    MODE_V2_DEFLATE,
+    MODE_V2_RAW,
     decode_compact,
     decode_compact_to_asm,
+    decode_v2_range,
+    decode_v3_range,
     encode_asm_to_compact,
     encode_compact,
     encode_compact_with_stats,
+    encode_v2_range,
+    encode_v3_range,
+    profile_compact_bits,
 )
-from src.compact_isa import decode_micro_isa, disassemble_micro_isa, encode_micro_isa
+from src.compact_isa import canonicalize_program, decode_micro_isa, disassemble_micro_isa, encode_micro_isa
 from src.elf32 import to_elf32_object
 from src.encoder import encode_program
 from src.parser import parse_asm, parse_asm_file
@@ -178,6 +190,105 @@ class TestCompactCodec(unittest.TestCase):
             self.assertTrue(dec_p.exists() and dec_p.stat().st_size > 0)
 
             self.assertEqual(cli_main(["verify", str(dec_p)]), 0)
+
+    def test_v3_decoding_and_v1_v2_v3_backwards_compatibility(self) -> None:
+        for path in [OFFICIAL_ASM_DIR / "1.asm", OFFICIAL_ASM_DIR / "10.asm", SYNTHETIC_ASM_DIR / "h16.asm"]:
+            with self.subTest(file=path.name):
+                prog = parse_asm_file(path)
+                canon = canonicalize_program(prog)
+                enc_orig = encode_program(prog)
+
+                # Direct v3 range stream (2-bit 0b10 leading tag) + decode_compact
+                v3_bytes, _ = encode_v3_range(canon)
+                self.assertEqual(v3_bytes[0] & 0xC0, 0x80)
+                self.assertEqual(encode_program(decode_v3_range(v3_bytes)), enc_orig)
+                self.assertEqual(encode_program(decode_compact(v3_bytes)), enc_orig)
+
+                # Explicit HEADER_MAGIC_V3 wrapped v3 payload
+                v3_wrapped = bytes([HEADER_MAGIC_V3]) + v3_bytes
+                self.assertEqual(encode_program(decode_compact(v3_wrapped)), enc_orig)
+
+                # Direct v2 range stream (1-bit 0 leading tag) + decode_compact
+                v2_bytes, _ = encode_v2_range(canon)
+                self.assertEqual(v2_bytes[0] & 0x80, 0)
+                self.assertEqual(encode_program(decode_v2_range(v2_bytes)), enc_orig)
+                self.assertEqual(encode_program(decode_compact(v2_bytes)), enc_orig)
+
+                # Backwards-compatible v1 raw container (HEADER_MAGIC_V1 | 0) & v2 raw/deflate containers
+                micro_bytes = encode_micro_isa(canon).micro_bytes
+                v1_raw = bytes([HEADER_MAGIC_V1 | 0]) + micro_bytes
+                v2_raw = bytes([HEADER_MAGIC_V2 | MODE_V2_RAW]) + micro_bytes
+                comp = zlib.compressobj(level=9, method=zlib.DEFLATED, wbits=-15)
+                v2_deflate = bytes([HEADER_MAGIC_V2 | MODE_V2_DEFLATE]) + comp.compress(micro_bytes) + comp.flush()
+
+                self.assertEqual(encode_program(decode_compact(v1_raw)), enc_orig)
+                self.assertEqual(encode_program(decode_compact(v2_raw)), enc_orig)
+                self.assertEqual(encode_program(decode_compact(v2_deflate)), enc_orig)
+
+    def test_v3_anti_regression_across_all_106_programs(self) -> None:
+        official = sorted(OFFICIAL_ASM_DIR.glob("*.asm"))
+        hidden = sorted(SYNTHETIC_ASM_DIR.glob("h*.asm"))
+        self.assertEqual((len(official), len(hidden)), (90, 16))
+
+        tot_official = 0
+        tot_hidden = 0
+        for is_hidden, group in ((False, official), (True, hidden)):
+            for path in group:
+                with self.subTest(file=path.name):
+                    prog = parse_asm_file(path)
+                    final_bytes = encode_compact(prog)
+                    v2_bytes, _ = encode_v2_range(canonicalize_program(prog))
+                    self.assertLessEqual(
+                        len(final_bytes),
+                        len(v2_bytes),
+                        f"v3 regression on {path.name}: final={len(final_bytes)}B > v2={len(v2_bytes)}B",
+                    )
+                    if is_hidden:
+                        tot_hidden += len(final_bytes)
+                    else:
+                        tot_official += len(final_bytes)
+
+        self.assertLessEqual(tot_official, 3814)
+        self.assertLessEqual(tot_hidden, 1074)
+
+    def test_profile_compact_bits_schema_and_invariants(self) -> None:
+        categories = (
+            "text_ops",
+            "rodata_strings",
+            "data_bss",
+            "immediates",
+            "registers",
+            "memory_stack",
+            "symbols_branches",
+            "header_flush",
+        )
+        for path in [OFFICIAL_ASM_DIR / "1.asm", OFFICIAL_ASM_DIR / "10.asm", OFFICIAL_ASM_DIR / "69.asm", SYNTHETIC_ASM_DIR / "h16.asm"]:
+            with self.subTest(file=path.name):
+                prog = parse_asm_file(path)
+                prof = profile_compact_bits(prog)
+                # Must be strictly JSON-serializable
+                serialized = json.dumps(prof)
+                self.assertGreater(len(serialized), 50)
+
+                total_bytes = int(prof["total_bytes"])
+                total_bits = int(prof["total_bits"])
+                self.assertEqual(total_bytes, len(encode_compact(prog)))
+                self.assertEqual(total_bits, total_bytes * 8)
+                self.assertLessEqual(total_bytes, int(prof["v2_bytes"]))
+
+                bits_sum = 0.0
+                for cat in categories:
+                    self.assertIn(cat, prof)
+                    entry = prof[cat]
+                    self.assertGreaterEqual(float(entry["bits"]), 0.0)
+                    self.assertGreaterEqual(float(entry["bytes"]), 0.0)
+                    self.assertGreaterEqual(float(entry["pct"]), 0.0)
+                    bits_sum += float(entry["bits"])
+                self.assertAlmostEqual(bits_sum, float(total_bits), delta=0.5)
+
+                # Also verify preserve_labels=True profiling works cleanly
+                prof_pl = profile_compact_bits(prog, preserve_labels=True)
+                self.assertEqual(int(prof_pl["total_bytes"]), len(encode_compact(prog, preserve_labels=True)))
 
 
 if __name__ == "__main__":

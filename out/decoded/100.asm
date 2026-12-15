@@ -1,6 +1,6 @@
+.globl main
 .globl g
 .globl f
-.globl main
 .section .rodata
 L0:
     .asciz "%ld"

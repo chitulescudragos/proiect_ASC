@@ -1,6 +1,6 @@
+.globl main
 .globl aduna
 .globl iteratie
-.globl main
 .section .rodata
 L0:
     .asciz "z = %ld\n"

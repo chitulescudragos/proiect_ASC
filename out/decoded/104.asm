@@ -1,5 +1,5 @@
-.globl fibonacci
 .globl main
+.globl fibonacci
 .section .rodata
 L0:
     .asciz "%ld"

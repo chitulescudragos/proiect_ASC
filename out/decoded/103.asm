@@ -1,5 +1,5 @@
-.globl factorial
 .globl main
+.globl factorial
 .section .rodata
 L0:
     .asciz "%ld"
