@@ -13,8 +13,8 @@ Implementare completă, **100% fără biblioteci externe și fără biblioteci d
 | Nr. | Nume | Prenume | Grupă / Serie |
 | :-: | :--- | :--- | :--- |
 | 1 | Chitulescu | Dragos-Mihai | 151 |
-| 2 | *[Nume Student 2]* | *[Prenume Student 2]* | *[Grupă, ex: 151]* |
-| 3 | *[Nume Student 3 — opțional]* | *[Prenume Student 3 — opțional]* | *[Grupă]* |
+| 2 | *[Nume Student 2]* | *Gabriel* | *151* |
+| 3 | *Scripcaru* | *Darius* | *151* |
 | 4 | *[Nume Student 4 — opțional]* | *[Prenume Student 4 — opțional]* | *[Grupă]* |
 
 ---
