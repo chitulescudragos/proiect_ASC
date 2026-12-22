@@ -170,18 +170,9 @@ def _scan_char_literal_end(text: str, start: int) -> int:
         i = start + 2
         if i >= n or text[i] == "\n":
             return i
-        ch = text[i]
-        if ch in ("x", "X"):
-            i += 1
-            while i < n and text[i] in "0123456789abcdefABCDEF":
-                i += 1
-        elif ch in "01234567":
-            cnt = 0
-            while i < n and cnt < 3 and text[i] in "01234567":
-                i += 1
-                cnt += 1
-        else:
-            i += 1
+        # In GNU `as`, single-quoted char literals escape only a single char
+        # (no octal/hex sequences inside `'...'`; those apply to `"..."` strings).
+        i += 1
         if i < n and text[i] == "'":
             return i + 1
         return i
@@ -373,10 +364,27 @@ _SIMPLE_ESCAPES: dict[str, int] = {
 }
 
 
+_CHAR_LITERAL_ESCAPES: dict[str, int] = {
+    "n": 0x0A,
+    "t": 0x09,
+    "r": 0x0D,
+    "b": 0x08,
+    "f": 0x0C,
+    "\\": 0x5C,
+    '"': 0x22,
+    "'": 0x27,
+}
+
+
 def _decode_char_literal(
     lit: str, line_no: int = 0, source_path: str | None = None
 ) -> int:
-    """Decode a character literal token (e.g. ``'+'``, ``'\\n'``, ``'\\0'``, ``'A``) to an int."""
+    """Decode a character literal token (e.g. ``'+'``, ``'\\n'``, ``'\\0'``, ``'A``) to an int.
+
+    Matches GNU ``as`` single-quoted char-literal semantics: only ``\\n``, ``\\t``,
+    ``\\r``, ``\\b``, ``\\f``, ``\\\\``, ``\\"``, and ``\\'`` are translated; any
+    other ``\\X`` (including ``\\0``, ``\\v``, ``\\a``) evaluates to ``ord(X)``.
+    """
     if not lit.startswith("'") or len(lit) < 2:
         raise ParseError(f"Invalid character literal: {lit!r}", line_no, source_path)
 
@@ -394,16 +402,8 @@ def _decode_char_literal(
         raise ParseError(f"Incomplete escape in char literal: {lit!r}", line_no, source_path)
 
     esc = body[1]
-    if esc in _SIMPLE_ESCAPES:
-        return _SIMPLE_ESCAPES[esc]
-    if esc in ("x", "X"):
-        hex_digits = body[2:]
-        if not hex_digits:
-            raise ParseError(f"Empty \\x escape in char literal: {lit!r}", line_no, source_path)
-        return int(hex_digits, 16) & 0xFF
-    if esc in "01234567":
-        oct_digits = body[1:4]
-        return int(oct_digits, 8) & 0xFF
+    if esc in _CHAR_LITERAL_ESCAPES:
+        return _CHAR_LITERAL_ESCAPES[esc]
     return ord(esc)
 
 

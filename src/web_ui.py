@@ -109,6 +109,8 @@ def detect_x86c_mode(data: bytes) -> str:
         return "range-v2"
     if (hdr & 0xC0) == 0x80:
         return "range-v3"
+    if (hdr & 0xE0) == 0xE0:
+        return "range-v4"
     magic = hdr & HEADER_MAGIC_MASK
     mode = hdr & 0x07
     if magic == HEADER_MAGIC_V3:

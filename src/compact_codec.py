@@ -125,6 +125,7 @@ HEADER_MAGIC_MASK = 0xF8
 HEADER_MAGIC_V1 = 0xC8
 HEADER_MAGIC_V2 = 0xD0
 HEADER_MAGIC_V3 = 0xD8
+HEADER_MAGIC_V4 = 0xE0
 
 MODE_V2_RANGE = 0
 MODE_V2_DEFLATE = 1
@@ -134,6 +135,7 @@ MODE_V2_PRESERVE_DEFLATE = 4
 MODE_V2_PRESERVE_LZMA1 = 5
 MODE_V2_PRESERVE_RAW = 6
 MODE_V3_RANGE = 7
+MODE_V4_RANGE = 8
 
 V2_MODE_NAMES: dict[int, str] = {
     MODE_V2_RANGE: "range-v2",
@@ -144,6 +146,7 @@ V2_MODE_NAMES: dict[int, str] = {
     MODE_V2_PRESERVE_LZMA1: "preserve-lzma1",
     MODE_V2_PRESERVE_RAW: "preserve-raw",
     MODE_V3_RANGE: "range-v3",
+    MODE_V4_RANGE: "range-v4",
 }
 
 # Bit-profiling category indices for `profile_compact_bits`
@@ -1789,6 +1792,8 @@ def _enc_data_sym_idx(enc: ArithEncoder, cb: _V2ContextBank, idx: int, n_syms: i
     if n_syms <= 1:
         return
     assert cb.data_sym_model is not None
+    # X86C v4: predictive sequential `.rodata` cursor disabled for non-rodata streams
+    # when `last_data_sym` locality (`data_sym_step`) already predicts `last + 1`.
     step_mod: AdaptiveModel | None = getattr(cb, "data_sym_step", None)
     if step_mod is not None and n_syms >= 3:
         last: int = getattr(cb, "last_data_sym", -1)
@@ -1821,6 +1826,7 @@ def _dec_data_sym_idx(dec: ArithDecoder, cb: _V2ContextBank, n_syms: int) -> int
     if n_syms <= 1:
         return 0
     assert cb.data_sym_model is not None
+    # X86C v4: predictive sequential `.rodata` cursor (mirrors encoder)
     step_mod: AdaptiveModel | None = getattr(cb, "data_sym_step", None)
     if step_mod is not None and n_syms >= 3:
         last: int = getattr(cb, "last_data_sym", -1)
@@ -4505,6 +4511,10 @@ V3X_GEN_INSN = 20
 V3X_INSN_LZ = 21              # Exact instruction-stream LZ77 (2..17 insns)
 V3X_INSN_TMPL_LZ = 22         # 1-patch parameterized template LZ77 (2..6 insns)
 V3_NUM_EXT_OPS = 23
+V4X_M_CALL_N_ARGS = 23        # v4 only (legacy alias)
+V4_NUM_EXT_OPS = 24
+V4_HOT_CALL_N_ARGS = 24       # v4 only: Hot Level-1 multi-arg CDECL call fusion!
+V4_NUM_HOT_OPS = 25
 
 # 16 crisp x86-32 semantic Markov contexts (zero fragmentation thanks to BlendedOpcodeModel!)
 _V3_CTX_START = 0
@@ -4875,10 +4885,213 @@ class StickyAdaptiveModel:
         return sym
 
 
-class _V3ContextBank:
-    """Deterministic multi-context adaptive probability models for `X86C v3`."""
+class V4Order2OpcodeModel(BlendedOpcodeModel):
+    """Order-2 sparse context + Order-1 Markov + Order-0 global opcode model for X86C v4."""
 
-    def __init__(self) -> None:
+    __slots__ = ("ctx2_freq", "prev2", "c2_step")
+
+    def __init__(
+        self,
+        ctx_priors: list[list[int]],
+        c_step: int = 8,
+        g_step: int = 4,
+        c2_step: int = 12,
+        max_tot: int = 4096,
+    ) -> None:
+        super().__init__(ctx_priors, c_step=c_step, g_step=g_step, max_tot=max_tot)
+        self.ctx2_freq: dict[tuple[int, int], tuple[list[int], int]] = {}
+        self.prev2: int = 0
+        self.c2_step = c2_step
+
+    def _bump2(self, p2: int, ctx: int, sym: int) -> None:
+        key = (p2, ctx)
+        n = len(self.glob_freq)
+        entry = self.ctx2_freq.get(key)
+        if entry is None:
+            f2 = [0] * n
+            f2[sym] = self.c2_step
+            self.ctx2_freq[key] = (f2, self.c2_step)
+        else:
+            f2, t2 = entry
+            f2[sym] += self.c2_step
+            t2 += self.c2_step
+            if t2 >= self.max_tot:
+                nt = 0
+                for i in range(n):
+                    v = f2[i] >> 1
+                    f2[i] = v
+                    nt += v
+                t2 = nt
+            self.ctx2_freq[key] = (f2, t2)
+        self.prev2 = ctx
+
+    def encode(self, enc: ArithEncoder, ctx: int, sym: int) -> None:
+        cf = self.ctx_freq[ctx]
+        gf = self.glob_freq
+        e2 = self.ctx2_freq.get((self.prev2, ctx))
+        if e2 is None:
+            tot = self.ctx_tot[ctx] + self.glob_tot
+            cum = 0
+            for i in range(sym):
+                cum += cf[i] + gf[i]
+            w = cf[sym] + gf[sym]
+        else:
+            f2, t2 = e2
+            tot = self.ctx_tot[ctx] + self.glob_tot + t2
+            cum = 0
+            for i in range(sym):
+                cum += cf[i] + gf[i] + f2[i]
+            w = cf[sym] + gf[sym] + f2[sym]
+        enc.encode_freq(cum, cum + w, tot)
+        self._bump(ctx, sym)
+        self._bump2(self.prev2, ctx, sym)
+
+    def decode(self, dec: ArithDecoder, ctx: int) -> int:
+        cf = self.ctx_freq[ctx]
+        gf = self.glob_freq
+        e2 = self.ctx2_freq.get((self.prev2, ctx))
+        if e2 is None:
+            tot = self.ctx_tot[ctx] + self.glob_tot
+            t = dec.get_target(tot)
+            cum = 0
+            for sym in range(len(cf)):
+                nxt = cum + cf[sym] + gf[sym]
+                if t < nxt:
+                    dec.consume_freq(cum, nxt, tot)
+                    self._bump(ctx, sym)
+                    self._bump2(self.prev2, ctx, sym)
+                    return sym
+                cum = nxt
+        else:
+            f2, t2 = e2
+            tot = self.ctx_tot[ctx] + self.glob_tot + t2
+            t = dec.get_target(tot)
+            cum = 0
+            for sym in range(len(cf)):
+                nxt = cum + cf[sym] + gf[sym] + f2[sym]
+                if t < nxt:
+                    dec.consume_freq(cum, nxt, tot)
+                    self._bump(ctx, sym)
+                    self._bump2(self.prev2, ctx, sym)
+                    return sym
+                cum = nxt
+        raise ValueError("V4Order2OpcodeModel decode target out of range")
+
+
+class V4PPMCharModel(V3PPMCharModel):
+    """Order-3 dynamic + Order-2 trigram + Order-1 bigram + phonotactic 30-sym string model."""
+
+    __slots__ = ("quadgrams", "q_step", "prev3")
+
+    def __init__(
+        self,
+        coarse_priors: list[list[int]],
+        b_step: int = 8,
+        t_step: int = 12,
+        q_step: int = 16,
+        g_step: int = 3,
+    ) -> None:
+        super().__init__(coarse_priors, b_step=b_step, t_step=t_step, g_step=g_step)
+        self.quadgrams: dict[tuple[int, int, int], tuple[list[int], int]] = {}
+        self.q_step = q_step
+        self.prev3 = -1
+
+    def _bump3(self, prev3: int, prev2: int, prev1: int, sym: int) -> None:
+        if prev3 >= 0 and prev2 >= 0 and prev1 >= 0:
+            key3 = (prev3, prev2, prev1)
+            e3 = self.quadgrams.get(key3)
+            if e3 is None:
+                qf = [0] * len(self.glob)
+                qf[sym] = self.q_step
+                self.quadgrams[key3] = (qf, self.q_step)
+            else:
+                qf, qt = e3
+                qf[sym] += self.q_step
+                self.quadgrams[key3] = (qf, qt + self.q_step)
+
+    def encode3(self, enc: ArithEncoder, pctx: int, prev3: int, prev2: int, prev1: int, sym: int) -> None:
+        cf = self.coarse[pctx]
+        gf = self.glob
+        e1 = self.bigrams.get(prev1)
+        e2 = self.trigrams.get((prev2, prev1)) if (prev2 >= 0 and prev1 >= 0) else None
+        e3 = self.quadgrams.get((prev3, prev2, prev1)) if (prev3 >= 0 and prev2 >= 0 and prev1 >= 0) else None
+        tot = (
+            self.coarse_tot[pctx] + self.glob_tot
+            + (e1[1] if e1 else 0) + (e2[1] if e2 else 0) + (e3[1] if e3 else 0)
+        )
+        bf = e1[0] if e1 else None
+        tf = e2[0] if e2 else None
+        qf = e3[0] if e3 else None
+        cum = 0
+        for i in range(sym):
+            w_i = cf[i] + gf[i]
+            if bf is not None:
+                w_i += bf[i]
+            if tf is not None:
+                w_i += tf[i]
+            if qf is not None:
+                w_i += qf[i]
+            cum += w_i
+        w = (
+            cf[sym] + gf[sym]
+            + (bf[sym] if bf is not None else 0)
+            + (tf[sym] if tf is not None else 0)
+            + (qf[sym] if qf is not None else 0)
+        )
+        enc.encode_freq(cum, cum + w, tot)
+        self._bump(prev2, prev1, sym)
+        self._bump3(prev3, prev2, prev1, sym)
+
+    def decode3(self, dec: ArithDecoder, pctx: int, prev3: int, prev2: int, prev1: int) -> int:
+        cf = self.coarse[pctx]
+        gf = self.glob
+        e1 = self.bigrams.get(prev1)
+        e2 = self.trigrams.get((prev2, prev1)) if (prev2 >= 0 and prev1 >= 0) else None
+        e3 = self.quadgrams.get((prev3, prev2, prev1)) if (prev3 >= 0 and prev2 >= 0 and prev1 >= 0) else None
+        tot = (
+            self.coarse_tot[pctx] + self.glob_tot
+            + (e1[1] if e1 else 0) + (e2[1] if e2 else 0) + (e3[1] if e3 else 0)
+        )
+        bf = e1[0] if e1 else None
+        tf = e2[0] if e2 else None
+        qf = e3[0] if e3 else None
+        t = dec.get_target(tot)
+        cum = 0
+        for sym in range(len(cf)):
+            w_i = cf[sym] + gf[sym]
+            if bf is not None:
+                w_i += bf[sym]
+            if tf is not None:
+                w_i += tf[sym]
+            if qf is not None:
+                w_i += qf[sym]
+            nxt = cum + w_i
+            if t < nxt:
+                dec.consume_freq(cum, nxt, tot)
+                self._bump(prev2, prev1, sym)
+                self._bump3(prev3, prev2, prev1, sym)
+                return sym
+            cum = nxt
+        raise ValueError("V4PPMCharModel decode3 target out of range")
+
+
+class _V3ContextBank:
+    """Deterministic multi-context adaptive probability models for `X86C v3` and `v4`."""
+
+    def __init__(self, *, is_v4: bool = False) -> None:
+        self.is_v4 = is_v4
+        # v4-specific models (zero overhead when is_v4=False)
+        self.bit_is_tiny = BitModel(16, 1, step=2)
+        self.call_n_args = AdaptiveModel(7, priors=[26, 12, 6, 4, 2, 2, 1], step=4)  # N=2..8
+        self.bit_mem_mru = BitModel(3, 1, step=2)
+        self.mem_mru_idx = AdaptiveModel(6, priors=[10, 6, 4, 3, 2, 1], step=3)
+        self.mem_mru: list[MemOp] = []
+        self.bit_ro_seq = BitModel(2, 3, step=2)
+        self.rodata_order: list[int] = []
+        self.rodata_cursor: int = 0
+        self.bit_arr_pow2 = BitModel(16, 1, step=2)
+        self.last_base_reg: int = -1
+        self.last_idx_reg: int = -1
         # Header & section structure (Pillar 4: 3-way hdr_main)
         self.hdr_main = AdaptiveModel(3, priors=[26, 6, 2], step=2)  # 0=std_main, 1=has_globl_main, 2=general
         self.n_ext_syms = AdaptiveModel(6, priors=[12, 16, 6, 4, 2, 1], step=2)
@@ -5094,18 +5307,30 @@ class _V3ContextBank:
                 pr[V3_ESC_EXT] = 8
                 pr[V3_MOVL] = 6
             ctx_priors.append(pr)
-        self.op_model = BlendedOpcodeModel(ctx_priors, c_step=8, g_step=4)
-
-        # Level-2 shared extended-ISA opcode model (23 syms, sticky repeat!)
-        self.ext_op = StickyAdaptiveModel(
-            AdaptiveModel(
-                V3_NUM_EXT_OPS,
-                priors=[6, 1, 2, 2, 2, 3, 5, 6, 3, 6, 3, 5, 6, 4, 3, 3, 10, 6, 6, 1, 1, 5, 4],
-                step=8,
-            ),
-            p0=2,
-            p1=3,
-        )
+        if is_v4:
+            v4_ctx_priors = [list(p) + [6 if ctx in (_V3_CTX_PUSH, _V3_CTX_MOV, _V3_CTX_ALU, _V3_CTX_LABEL) else 2] for ctx, p in enumerate(ctx_priors)]
+            self.op_model: BlendedOpcodeModel = V4Order2OpcodeModel(v4_ctx_priors, c_step=8, g_step=4, c2_step=12)
+            self.ext_op = StickyAdaptiveModel(
+                AdaptiveModel(
+                    V3_NUM_EXT_OPS,
+                    priors=[6, 1, 2, 2, 2, 3, 5, 6, 3, 6, 3, 5, 6, 4, 3, 3, 10, 6, 6, 1, 1, 5, 4],
+                    step=8,
+                ),
+                p0=2,
+                p1=3,
+            )
+        else:
+            self.op_model = BlendedOpcodeModel(ctx_priors, c_step=8, g_step=4)
+            # Level-2 shared extended-ISA opcode model (23 syms, sticky repeat!)
+            self.ext_op = StickyAdaptiveModel(
+                AdaptiveModel(
+                    V3_NUM_EXT_OPS,
+                    priors=[6, 1, 2, 2, 2, 3, 5, 6, 3, 6, 3, 5, 6, 4, 3, 3, 10, 6, 6, 1, 1, 5, 4],
+                    step=8,
+                ),
+                p0=2,
+                p1=3,
+            )
         self.insn_lz_len = AdaptiveModel(
             16, priors=[14, 10, 8, 6, 4, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1], step=3
         )
@@ -5313,6 +5538,10 @@ class _V3ContextBank:
         self.str_lz_flag = BitModel(16, 1, step=2)
         self.bit_lz_near = BitModel(1, 4, step=2)
         self.str_lz_len = AdaptiveModel(16, priors=[12, 10, 8, 6, 5, 4, 3, 3, 2, 2, 1, 1, 1, 1, 1, 2], step=3)
+        if is_v4:
+            self.str_char_model: V3PPMCharModel = V4PPMCharModel(
+                _build_v3_char_priors(), b_step=8, t_step=12, q_step=16, g_step=3
+            )
         id_hot = {ord(c): w for c, w in (
             ("e", 10), ("a", 9), ("i", 9), ("r", 9), ("t", 9), ("n", 9), ("s", 8),
             ("o", 8), ("u", 7), ("c", 7), ("l", 7), ("d", 7), ("p", 6), ("m", 6),
@@ -5512,8 +5741,10 @@ def _v3_enc_raw_bytes_model(
     else:
         cb.str_len.encode(enc, 15)
         _enc_sint(enc, cb.sint_data, cb, n - 15, use_mru=False)  # type: ignore[arg-type]
+    prev3 = -1
     prev2 = -1
     prev1 = -1
+    is_v4 = cb.is_v4
     i = 0
     while i < n:
         hlen = len(str_history)
@@ -5547,6 +5778,7 @@ def _v3_enc_raw_bytes_model(
                     enc.encode_uniform(best_dist - 33, win_sz - 32)
                 cb.str_lz_len.encode(enc, best_len - 3)
                 str_history.extend(blob[i : i + best_len])
+                prev3 = blob[i + best_len - 3] if best_len >= 3 else prev1
                 prev2 = blob[i + best_len - 2]
                 prev1 = blob[i + best_len - 1]
                 i += best_len
@@ -5557,7 +5789,10 @@ def _v3_enc_raw_bytes_model(
         pctx = _v3_prev_str_ctx(prev1)
         cidx = _V3_CORE_IDX.get(b)
         if cidx is not None:
-            cb.str_char_model.encode(enc, pctx, prev2, prev1, cidx)
+            if is_v4:
+                cb.str_char_model.encode3(enc, pctx, prev3, prev2, prev1, cidx)  # type: ignore[attr-defined]
+            else:
+                cb.str_char_model.encode(enc, pctx, prev2, prev1, cidx)
             if b == 0x25:  # '%' -> tokenize standard ISO C printf/scanf specifier!
                 matched_tid = _V3_FMT_ESC
                 matched_tok = b"%"
@@ -5569,32 +5804,43 @@ def _v3_enc_raw_bytes_model(
                 cb.fmt_tok.encode(enc, matched_tid)
                 str_history.extend(matched_tok)
                 if matched_tid < _V3_FMT_ESC:
+                    prev3 = prev2
                     prev2 = prev1
                     prev1 = 0x1F
                     i += len(matched_tok)
                 else:
+                    prev3 = prev2
                     prev2 = prev1
                     prev1 = 0x25
                     i += 1
             else:
                 str_history.append(b)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = b
                 i += 1
         elif 0x30 <= b <= 0x39:
-            cb.str_char_model.encode(enc, pctx, prev2, prev1, _V3_CORE_DIGIT)
+            if is_v4:
+                cb.str_char_model.encode3(enc, pctx, prev3, prev2, prev1, _V3_CORE_DIGIT)  # type: ignore[attr-defined]
+            else:
+                cb.str_char_model.encode(enc, pctx, prev2, prev1, _V3_CORE_DIGIT)
             cb.str_digit.encode(enc, b - 0x30)
             str_history.append(b)
+            prev3 = prev2
             prev2 = prev1
             prev1 = b
             i += 1
         else:
-            cb.str_char_model.encode(enc, pctx, prev2, prev1, _V3_CORE_RARE)
+            if is_v4:
+                cb.str_char_model.encode3(enc, pctx, prev3, prev2, prev1, _V3_CORE_RARE)  # type: ignore[attr-defined]
+            else:
+                cb.str_char_model.encode(enc, pctx, prev2, prev1, _V3_CORE_RARE)
             up_idx = _STR_UPPER_IDX.get(b)
             if up_idx is not None:
                 cb.str_rare_kind.encode(enc, 0)
                 cb.str_upper.encode(enc, up_idx)
                 str_history.append(b)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = b
                 i += 1
@@ -5602,6 +5848,7 @@ def _v3_enc_raw_bytes_model(
                 cb.str_rare_kind.encode(enc, 1)
                 cb.str_rare_lp.encode(enc, _V3_RARE_LP_IDX[b])
                 str_history.append(b)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = b
                 i += 1
@@ -5616,6 +5863,7 @@ def _v3_enc_raw_bytes_model(
                     cb.utf8_lead.encode(enc, b - 0xC2)
                     cb.utf8_cont.encode(enc, blob[i + 1] - 0x80)
                 str_history.extend(pair)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = 0x61
                 i += 2
@@ -5623,6 +5871,7 @@ def _v3_enc_raw_bytes_model(
                 cb.str_rare_kind.encode(enc, 3)
                 enc.encode_bits(b, 8)
                 str_history.append(b)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = b
                 i += 1
@@ -5634,8 +5883,10 @@ def _v3_dec_raw_bytes_model(
     lc = cb.str_len.decode(dec)
     n = lc if lc < 15 else (15 + _dec_sint(dec, cb.sint_data, cb, use_mru=False))  # type: ignore[arg-type]
     out = bytearray()
+    prev3 = -1
     prev2 = -1
     prev1 = -1
+    is_v4 = cb.is_v4
     while len(out) < n:
         hlen = len(str_history)
         if hlen >= 8 and n - len(out) >= 3:
@@ -5652,12 +5903,16 @@ def _v3_dec_raw_bytes_model(
                 chunk = bytes(str_history[start : start + mlen])
                 out.extend(chunk)
                 str_history.extend(chunk)
+                prev3 = chunk[-3] if mlen >= 3 else prev1
                 prev2 = chunk[-2]
                 prev1 = chunk[-1]
                 continue
 
         pctx = _v3_prev_str_ctx(prev1)
-        sym = cb.str_char_model.decode(dec, pctx, prev2, prev1)
+        if is_v4:
+            sym = cb.str_char_model.decode3(dec, pctx, prev3, prev2, prev1)  # type: ignore[attr-defined]
+        else:
+            sym = cb.str_char_model.decode(dec, pctx, prev2, prev1)
         if sym < _V3_CORE_DIGIT:
             b = _V3_CORE_CHARS[sym]
             if b == 0x25:
@@ -5666,22 +5921,26 @@ def _v3_dec_raw_bytes_model(
                     tok = _V3_FMT_TOKENS[tid]
                     out.extend(tok)
                     str_history.extend(tok)
+                    prev3 = prev2
                     prev2 = prev1
                     prev1 = 0x1F
                 else:
                     out.append(0x25)
                     str_history.append(0x25)
+                    prev3 = prev2
                     prev2 = prev1
                     prev1 = 0x25
             else:
                 out.append(b)
                 str_history.append(b)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = b
         elif sym == _V3_CORE_DIGIT:
             b = 0x30 + cb.str_digit.decode(dec)
             out.append(b)
             str_history.append(b)
+            prev3 = prev2
             prev2 = prev1
             prev1 = b
         else:
@@ -5690,12 +5949,14 @@ def _v3_dec_raw_bytes_model(
                 b = _STR_UPPER[cb.str_upper.decode(dec)]
                 out.append(b)
                 str_history.append(b)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = b
             elif rk == 1:
                 b = _V3_RARE_LP[cb.str_rare_lp.decode(dec)]
                 out.append(b)
                 str_history.append(b)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = b
             elif rk == 2:
@@ -5711,12 +5972,14 @@ def _v3_dec_raw_bytes_model(
                     out.append(b1)
                     str_history.append(b0)
                     str_history.append(b1)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = 0x61
             else:
                 b = dec.decode_bits(8)
                 out.append(b)
                 str_history.append(b)
+                prev3 = prev2
                 prev2 = prev1
                 prev1 = b
     return bytes(out)
@@ -5773,6 +6036,8 @@ def _v3_enc_non_text_section(
                 and not isinstance(stmts[i + 1], LabelDef)
             )
             if can_fuse:
+                if cb.is_v4 and sec_idx == 0:
+                    cb.rodata_order.append(len(data_locals))
                 data_locals.append(st.name)
                 next_local_id[0] += 1
                 has_fused_lbl = True
@@ -5789,6 +6054,8 @@ def _v3_enc_non_text_section(
                 else:
                     enc.encode_uniform(2, 3)
                     _enc_id_str(enc, cb, st.name)  # type: ignore[arg-type]
+                if cb.is_v4 and sec_idx == 0:
+                    cb.rodata_order.append(len(data_locals))
                 data_locals.append(st.name)
                 i += 1
                 continue
@@ -5842,8 +6109,19 @@ def _v3_enc_non_text_section(
                             _enc_sint(enc, cb.sint_data, cb, v)  # type: ignore[arg-type]
                     else:
                         cb.arr_mode.encode(enc, 0)
-                        for v in vals:
-                            _enc_sint(enc, cb.sint_data, cb, v)  # type: ignore[arg-type]
+                        if (
+                            cb.is_v4
+                            and len(vals) >= 3
+                            and all(0 < v < (1 << 32) and (v & (v - 1)) == 0 for v in vals)
+                        ):
+                            cb.bit_arr_pow2.encode(enc, 1)
+                            for v in vals:
+                                enc.encode_bits(v.bit_length() - 1, 5)
+                        else:
+                            if cb.is_v4:
+                                cb.bit_arr_pow2.encode(enc, 0)
+                            for v in vals:
+                                _enc_sint(enc, cb.sint_data, cb, v)  # type: ignore[arg-type]
                 else:
                     if len(st.items) >= 2:
                         cb.bit_data_is_sym.encode(enc, 1)
@@ -5959,6 +6237,8 @@ def _v3_dec_non_text_section(
                 nm = preserved_syms[_dec_pres_sym_idx(dec, cb, len(preserved_syms))]  # type: ignore[arg-type]
             else:
                 nm = _dec_id_str(dec, cb)  # type: ignore[arg-type]
+            if cb.is_v4 and sec_idx == 0:
+                cb.rodata_order.append(len(data_locals))
             data_locals.append(nm)
             out.append(LabelDef(nm))
             continue
@@ -5966,6 +6246,8 @@ def _v3_dec_non_text_section(
         if lbl_bit.decode(dec):
             nm = f"{local_prefix}{next_local_id[0]}"
             next_local_id[0] += 1
+            if cb.is_v4 and sec_idx == 0:
+                cb.rodata_order.append(len(data_locals))
             data_locals.append(nm)
             out.append(LabelDef(nm))
 
@@ -5982,8 +6264,12 @@ def _v3_dec_non_text_section(
             if cnt >= 2 and cb.bit_data_is_sym.decode(dec) == 0:
                 amode = cb.arr_mode.decode(dec)
                 if amode == 0:
-                    for _ in range(cnt):
-                        items.append(IntLit(_dec_sint(dec, cb.sint_data, cb)))  # type: ignore[arg-type]
+                    if cb.is_v4 and cb.bit_arr_pow2.decode(dec):
+                        for _ in range(cnt):
+                            items.append(IntLit(1 << dec.decode_bits(5)))
+                    else:
+                        for _ in range(cnt):
+                            items.append(IntLit(_dec_sint(dec, cb.sint_data, cb)))  # type: ignore[arg-type]
                 elif amode == 1:
                     acc = 0
                     for k in range(cnt):
@@ -6181,6 +6467,32 @@ def _v3_enc_mem(
     local_prefix: str,
 ) -> None:
     enc.cat = _PROF_MEM_STACK
+    if cb.is_v4:
+        if op.base in REG32_TO_ID:
+            cb.last_base_reg = REG32_TO_ID[op.base]
+        if op.index in REG32_TO_ID:
+            cb.last_idx_reg = REG32_TO_ID[op.index]
+        mru = cb.mem_mru
+        if mru:
+            try:
+                pos = mru.index(op)
+            except ValueError:
+                pos = -1
+            if pos >= 0:
+                cb.bit_mem_mru.encode(enc, 1)
+                if len(mru) == 1:
+                    pass
+                elif len(mru) < 6:
+                    enc.encode_uniform(pos, len(mru))
+                else:
+                    cb.mem_mru_idx.encode(enc, pos)
+                mru.pop(pos)
+                mru.insert(0, op)
+                return
+            cb.bit_mem_mru.encode(enc, 0)
+        mru.insert(0, op)
+        if len(mru) > 6:
+            mru.pop()
     prev_sint = cb.sint_imm
     cb.sint_imm = cb.sint_disp
     try:
@@ -6196,28 +6508,56 @@ def _v3_dec_mem(
     preserved_syms: list[str],
     local_prefix: str,
 ) -> MemOp:
+    if cb.is_v4:
+        mru = cb.mem_mru
+        if mru and cb.bit_mem_mru.decode(dec):
+            if len(mru) == 1:
+                pos = 0
+            elif len(mru) < 6:
+                pos = dec.decode_uniform(len(mru))
+            else:
+                pos = cb.mem_mru_idx.decode(dec)
+            op = mru.pop(pos)
+            mru.insert(0, op)
+            if op.base in REG32_TO_ID:
+                cb.last_base_reg = REG32_TO_ID[op.base]
+            if op.index in REG32_TO_ID:
+                cb.last_idx_reg = REG32_TO_ID[op.index]
+            return op
     prev_sint = cb.sint_imm
     cb.sint_imm = cb.sint_disp
     try:
-        return _dec_mem_v2(dec, cb, data_locals, preserved_syms, local_prefix)  # type: ignore[arg-type]
+        op = _dec_mem_v2(dec, cb, data_locals, preserved_syms, local_prefix)  # type: ignore[arg-type]
     finally:
         cb.sint_imm = prev_sint
+    if cb.is_v4:
+        mru = cb.mem_mru
+        if op.base in REG32_TO_ID:
+            cb.last_base_reg = REG32_TO_ID[op.base]
+        if op.index in REG32_TO_ID:
+            cb.last_idx_reg = REG32_TO_ID[op.index]
+        mru.insert(0, op)
+        if len(mru) > 6:
+            mru.pop()
+    return op
 
 
 def encode_v3_range(
     prog: Program,
     *,
     tracker: list[float] | None = None,
+    v4: bool = False,
 ) -> tuple[bytes, int]:
-    """Encode canonicalized `Program` IR into `X86C v3` bit-level range-coded bytes.
+    """Encode canonicalized `Program` IR into `X86C v3` (or `v4`) bit-level range-coded bytes.
 
-    Uses a 2-bit leading tag `10` (`0x80..0xBF` on Byte 0) — zero extra header byte
-    and completely disjoint from `range-v2` (`0x00..0x7F`), `v1` (`0xC8..0xCF`),
-    `v2` (`0xD0..0xD7`), and `HEADER_MAGIC_V3` (`0xD8..0xDF`).
+    - `v3` uses a 2-bit leading tag `10` (`0x80..0xBF` on Byte 0).
+    - `v4` uses a 3-bit leading tag `111` (`0xE0..0xFF` on Byte 0).
+    Both are zero-extra-header-byte and completely disjoint from `range-v2` (`0x00..0x7F`),
+    `v1` (`0xC8..0xCF`), `v2` (`0xD0..0xD7`), and `HEADER_MAGIC_V3` (`0xD8..0xDF`).
     """
-    enc = ArithEncoder(leading_bits=(1, 0), tracker=tracker)
+    enc = ArithEncoder(leading_bits=(1, 1, 1) if v4 else (1, 0), tracker=tracker)
     enc.cat = _PROF_HEADER
-    cb = _V3ContextBank()
+    cb = _V3ContextBank(is_v4=v4)
 
     meta, secs, other = _split_program_sections(prog)
     _defs, preserved_set, _refs = _collect_all_refs_and_defs(prog)
@@ -6239,61 +6579,80 @@ def encode_v3_range(
         for m in meta
     )
     hdr_main = 0 if is_std_main else (1 if has_globl_main else 2)
-    cb.hdr_main.encode(enc, hdr_main)
-
-    pfx_idx = ("L", "_L", "L_", "__L").index(local_prefix)
-    if pfx_idx == 0:
-        enc.encode_freq(0, 63, 64)
-    else:
-        enc.encode_freq(63, 64, 64)
-        enc.encode_uniform(pfx_idx - 1, 3)
-
     omit_main_sym = hdr_main in (0, 1)
     extra_preserved = [s for s in preserved_syms if not (omit_main_sym and s == "main")]
     n_ext = len(extra_preserved)
-    if n_ext < 5:
-        cb.n_ext_syms.encode(enc, n_ext)
+
+    # X86C v4: "Tiny Direct" mode skips hdr_main, local_prefix, n_ext_syms, sec_mask & has_text/other!
+    is_tiny = (
+        v4
+        and is_std_main
+        and local_prefix == "L"
+        and n_ext == 0
+        and not secs[".rodata"]
+        and not secs[".data"]
+        and not secs[".bss"]
+        and not other
+        and len(text_stmts) <= 13
+    )
+    if v4:
+        cb.bit_is_tiny.encode(enc, 1 if is_tiny else 0)
+
+    if is_tiny:
+        _init_pres_sym_models(cb, preserved_syms)  # type: ignore[arg-type]
     else:
-        cb.n_ext_syms.encode(enc, 5)
-        _enc_sint(enc, cb.sint_data, cb, n_ext - 5, use_mru=False)  # type: ignore[arg-type]
-    used_libc_mask = 1 if omit_main_sym else 0
-    for s in extra_preserved:
-        used_libc_mask = _enc_preserved_name(enc, cb, s, used_libc_mask)  # type: ignore[arg-type]
+        cb.hdr_main.encode(enc, hdr_main)
 
-    _init_pres_sym_models(cb, preserved_syms)  # type: ignore[arg-type]
+        pfx_idx = ("L", "_L", "L_", "__L").index(local_prefix)
+        if pfx_idx == 0:
+            enc.encode_freq(0, 63, 64)
+        else:
+            enc.encode_freq(63, 64, 64)
+            enc.encode_uniform(pfx_idx - 1, 3)
 
-    if hdr_main != 0:
-        rem_meta = (
-            [m for m in meta if not (isinstance(m, GlobalDir) and m.symbol == "main" and m.directive == ".globl")]
-            if hdr_main == 1
-            else meta
-        )
-        _enc_sint(enc, cb.sint_data, cb, len(rem_meta), use_mru=False)  # type: ignore[arg-type]
-        for m in rem_meta:
-            if isinstance(m, GlobalDir):
-                enc.encode_freq(0, 7, 8)
-                enc.encode_uniform(preserved_syms.index(m.symbol), len(preserved_syms))
-                if m.directive == ".globl":
-                    enc.encode_freq(0, 31, 32)
-                else:
-                    enc.encode_freq(31, 32, 32)
-                    _enc_id_str(enc, cb, m.directive)  # type: ignore[arg-type]
-            elif isinstance(m, VisibilityDir):
-                enc.encode_freq(7, 8, 8)
-                vid = VISIBILITY_TO_ID.get(m.directive)
-                if vid is not None:
-                    cb.vis_dir.encode(enc, vid)
-                else:
-                    cb.vis_dir.encode(enc, len(VISIBILITY_DIRECTIVES))
-                    _enc_id_str(enc, cb, m.directive)  # type: ignore[arg-type]
-                _enc_sint(enc, cb.sint_data, cb, len(m.args), use_mru=False)  # type: ignore[arg-type]
-                for a in m.args:
-                    enc.encode_uniform(preserved_syms.index(a), len(preserved_syms))
+        if n_ext < 5:
+            cb.n_ext_syms.encode(enc, n_ext)
+        else:
+            cb.n_ext_syms.encode(enc, 5)
+            _enc_sint(enc, cb.sint_data, cb, n_ext - 5, use_mru=False)  # type: ignore[arg-type]
+        used_libc_mask = 1 if omit_main_sym else 0
+        for s in extra_preserved:
+            used_libc_mask = _enc_preserved_name(enc, cb, s, used_libc_mask)  # type: ignore[arg-type]
 
-    smask = (4 if secs[".rodata"] else 0) | (2 if secs[".data"] else 0) | (1 if secs[".bss"] else 0)
-    cb.sec_mask.encode(enc, smask)
-    cb.bit_has_text.encode(enc, 1 if secs[".text"] else 0)
-    cb.bit_has_other.encode(enc, 1 if other else 0)
+        _init_pres_sym_models(cb, preserved_syms)  # type: ignore[arg-type]
+
+        if hdr_main != 0:
+            rem_meta = (
+                [m for m in meta if not (isinstance(m, GlobalDir) and m.symbol == "main" and m.directive == ".globl")]
+                if hdr_main == 1
+                else meta
+            )
+            _enc_sint(enc, cb.sint_data, cb, len(rem_meta), use_mru=False)  # type: ignore[arg-type]
+            for m in rem_meta:
+                if isinstance(m, GlobalDir):
+                    enc.encode_freq(0, 7, 8)
+                    enc.encode_uniform(preserved_syms.index(m.symbol), len(preserved_syms))
+                    if m.directive == ".globl":
+                        enc.encode_freq(0, 31, 32)
+                    else:
+                        enc.encode_freq(31, 32, 32)
+                        _enc_id_str(enc, cb, m.directive)  # type: ignore[arg-type]
+                elif isinstance(m, VisibilityDir):
+                    enc.encode_freq(7, 8, 8)
+                    vid = VISIBILITY_TO_ID.get(m.directive)
+                    if vid is not None:
+                        cb.vis_dir.encode(enc, vid)
+                    else:
+                        cb.vis_dir.encode(enc, len(VISIBILITY_DIRECTIVES))
+                        _enc_id_str(enc, cb, m.directive)  # type: ignore[arg-type]
+                    _enc_sint(enc, cb.sint_data, cb, len(m.args), use_mru=False)  # type: ignore[arg-type]
+                    for a in m.args:
+                        enc.encode_uniform(preserved_syms.index(a), len(preserved_syms))
+
+        smask = (4 if secs[".rodata"] else 0) | (2 if secs[".data"] else 0) | (1 if secs[".bss"] else 0)
+        cb.sec_mask.encode(enc, smask)
+        cb.bit_has_text.encode(enc, 1 if secs[".text"] else 0)
+        cb.bit_has_other.encode(enc, 1 if other else 0)
 
     data_locals: list[str] = []
     next_local_id = [0]
@@ -6514,6 +6873,84 @@ def encode_v3_range(
                     idioms_fused += 1
                     i += tm[0]
                     continue
+
+            # ---- X86C v4: Multi-arg CDECL call-block fusion (N pushl + call + addl $(4*N), %esp) ----
+            if v4 and _is_plain(st, "pushl", 1):
+                k = 0
+                while k < 8 and i + k < n and _is_plain(items[i + k], "pushl", 1):
+                    pk_op = items[i + k].operands[0]  # type: ignore[union-attr]
+                    if (
+                        _reg32_id(pk_op) is not None
+                        or (isinstance(pk_op, ImmOp) and (_split_sym_addend(pk_op.expr) is not None or _imm_int_val(pk_op) is not None))
+                        or _is_bare_sym_mem(pk_op) is not None
+                        or _ebp_slot(pk_op) is not None
+                        or isinstance(pk_op, MemOp)
+                    ):
+                        k += 1
+                    else:
+                        break
+                if (
+                    k >= 2
+                    and i + k + 1 < n
+                    and _is_plain(items[i + k], "call", 1)
+                    and _add_esp_words(items[i + k + 1]) == k
+                ):
+                    call_op = items[i + k].operands[0]  # type: ignore[union-attr]
+                    if (
+                        isinstance(call_op, LabelTargetOp)
+                        and isinstance(call_op.expr, SymRef)
+                        and call_op.expr.name in preserved_syms
+                    ):
+                        _emit_hot(V4_HOT_CALL_N_ARGS, _V3_CTX_CALL_CLEAN)
+                        cb.call_n_args.encode(enc, k - 2)
+                        for p_off in range(k):
+                            p_op = items[i + p_off].operands[0]  # type: ignore[union-attr]
+                            enc.cat = _PROF_TEXT_OPS
+                            pr0 = _reg32_id(p_op)
+                            if pr0 is not None:
+                                cb.push_form.encode(enc, 0)
+                                _v3_enc_reg32_push(enc, cb, pr0)
+                                cb.push_stack.append(pr0)
+                            elif isinstance(p_op, ImmOp) and _split_sym_addend(p_op.expr) is not None:
+                                sa = _split_sym_addend(p_op.expr)
+                                assert sa is not None
+                                cb.push_form.encode(enc, 1)
+                                enc.cat = _PROF_SYMS_BRANCH
+                                _enc_sym_addend(enc, cb, sa[0], sa[1], data_locals, preserved_syms, local_prefix, True)  # type: ignore[arg-type]
+                                cb.push_stack.append(None)
+                            elif _is_bare_sym_mem(p_op) is not None:
+                                bsm = _is_bare_sym_mem(p_op)
+                                assert bsm is not None
+                                cb.push_form.encode(enc, 2)
+                                enc.cat = _PROF_SYMS_BRANCH
+                                _enc_sym_addend(enc, cb, bsm[0], bsm[1], data_locals, preserved_syms, local_prefix, True)  # type: ignore[arg-type]
+                                cb.push_stack.append(None)
+                            elif isinstance(p_op, ImmOp) and _imm_int_val(p_op) is not None:
+                                iv0 = _imm_int_val(p_op)
+                                assert iv0 is not None
+                                cb.push_form.encode(enc, 3)
+                                enc.cat = _PROF_IMMS
+                                _enc_sint(enc, cb.sint_mov, cb, iv0)  # type: ignore[arg-type]
+                                cb.push_stack.append(None)
+                            elif _ebp_slot(p_op) is not None:
+                                ebps = _ebp_slot(p_op)
+                                assert ebps is not None
+                                cb.push_form.encode(enc, 4)
+                                enc.cat = _PROF_MEM_STACK
+                                _enc_stack_w(enc, cb, ebps)  # type: ignore[arg-type]
+                                cb.push_stack.append(None)
+                            else:
+                                assert isinstance(p_op, MemOp)
+                                cb.push_form.encode(enc, 5)
+                                _v3_enc_mem(enc, cb, p_op, data_locals, preserved_syms, local_prefix)
+                                cb.push_stack.append(None)
+                        enc.cat = _PROF_SYMS_BRANCH
+                        _enc_pres_sym_idx(enc, cb, preserved_syms.index(call_op.expr.name), len(preserved_syms), True)  # type: ignore[arg-type]
+                        cb.last_reg32 = 0
+                        _v3_stack_adj_esp(cb, k)
+                        idioms_fused += 1
+                        i += k + 2
+                        continue
 
             # ---- Multi-instruction macro-op idioms ----
             if rem >= 4:
@@ -7728,64 +8165,76 @@ def encode_v3_range(
     return enc.finish(), idioms_fused
 
 
-def decode_v3_range(data: bytes, *, skip_leading_bits: int = 2) -> Program:
-    """Decode an `X86C v3` range-coded `.x86c` buffer back into a `Program` IR."""
+def decode_v3_range(data: bytes, *, skip_leading_bits: int = 2, v4: bool = False) -> Program:
+    """Decode an `X86C v3` (or `v4`) range-coded `.x86c` buffer back into a `Program` IR."""
     dec = ArithDecoder(data, skip_leading_bits=skip_leading_bits)
-    cb = _V3ContextBank()
+    cb = _V3ContextBank(is_v4=v4)
 
-    hdr_main = cb.hdr_main.decode(dec)
-    is_std_main = hdr_main == 0
-    omit_main_sym = hdr_main in (0, 1)
-
-    t_pfx = dec.get_target(64)
-    if t_pfx < 63:
-        dec.consume_freq(0, 63, 64)
+    is_tiny = bool(cb.bit_is_tiny.decode(dec)) if v4 else False
+    if is_tiny:
+        hdr_main = 0
+        is_std_main = True
+        omit_main_sym = True
         local_prefix = "L"
+        preserved_syms = ["main"]
+        _init_pres_sym_models(cb, preserved_syms)  # type: ignore[arg-type]
+        meta: list[Statement] = [GlobalDir("main", ".globl")]
+        has_sec = [False, False, False, True]
+        has_other = False
     else:
-        dec.consume_freq(63, 64, 64)
-        local_prefix = ("_L", "L_", "__L")[dec.decode_uniform(3)]
+        hdr_main = cb.hdr_main.decode(dec)
+        is_std_main = hdr_main == 0
+        omit_main_sym = hdr_main in (0, 1)
 
-    n_ext_raw = cb.n_ext_syms.decode(dec)
-    n_extra = n_ext_raw if n_ext_raw < 5 else (5 + _dec_sint(dec, cb.sint_data, cb, use_mru=False))  # type: ignore[arg-type]
-    used_libc_mask = 1 if omit_main_sym else 0
-    extra_preserved: list[str] = []
-    for _ in range(n_extra):
-        nm, used_libc_mask = _dec_preserved_name(dec, cb, used_libc_mask)  # type: ignore[arg-type]
-        extra_preserved.append(nm)
-    preserved_syms = sorted(set(extra_preserved) | ({"main"} if omit_main_sym else set()))
-    _init_pres_sym_models(cb, preserved_syms)  # type: ignore[arg-type]
+        t_pfx = dec.get_target(64)
+        if t_pfx < 63:
+            dec.consume_freq(0, 63, 64)
+            local_prefix = "L"
+        else:
+            dec.consume_freq(63, 64, 64)
+            local_prefix = ("_L", "L_", "__L")[dec.decode_uniform(3)]
 
-    meta: list[Statement] = []
-    if hdr_main == 0:
-        meta.append(GlobalDir("main", ".globl"))
-    else:
-        if hdr_main == 1:
+        n_ext_raw = cb.n_ext_syms.decode(dec)
+        n_extra = n_ext_raw if n_ext_raw < 5 else (5 + _dec_sint(dec, cb.sint_data, cb, use_mru=False))  # type: ignore[arg-type]
+        used_libc_mask = 1 if omit_main_sym else 0
+        extra_preserved: list[str] = []
+        for _ in range(n_extra):
+            nm, used_libc_mask = _dec_preserved_name(dec, cb, used_libc_mask)  # type: ignore[arg-type]
+            extra_preserved.append(nm)
+        preserved_syms = sorted(set(extra_preserved) | ({"main"} if omit_main_sym else set()))
+        _init_pres_sym_models(cb, preserved_syms)  # type: ignore[arg-type]
+
+        meta = []
+        if hdr_main == 0:
             meta.append(GlobalDir("main", ".globl"))
-        n_meta = _dec_sint(dec, cb.sint_data, cb, use_mru=False)  # type: ignore[arg-type]
-        for _ in range(n_meta):
-            t_m = dec.get_target(8)
-            if t_m < 7:
-                dec.consume_freq(0, 7, 8)
-                sym = preserved_syms[dec.decode_uniform(len(preserved_syms))]
-                t_d = dec.get_target(32)
-                if t_d < 31:
-                    dec.consume_freq(0, 31, 32)
-                    d = ".globl"
+        else:
+            if hdr_main == 1:
+                meta.append(GlobalDir("main", ".globl"))
+            n_meta = _dec_sint(dec, cb.sint_data, cb, use_mru=False)  # type: ignore[arg-type]
+            for _ in range(n_meta):
+                t_m = dec.get_target(8)
+                if t_m < 7:
+                    dec.consume_freq(0, 7, 8)
+                    sym = preserved_syms[dec.decode_uniform(len(preserved_syms))]
+                    t_d = dec.get_target(32)
+                    if t_d < 31:
+                        dec.consume_freq(0, 31, 32)
+                        d = ".globl"
+                    else:
+                        dec.consume_freq(31, 32, 32)
+                        d = _dec_id_str(dec, cb)  # type: ignore[arg-type]
+                    meta.append(GlobalDir(sym, d))
                 else:
-                    dec.consume_freq(31, 32, 32)
-                    d = _dec_id_str(dec, cb)  # type: ignore[arg-type]
-                meta.append(GlobalDir(sym, d))
-            else:
-                dec.consume_freq(7, 8, 8)
-                vid = cb.vis_dir.decode(dec)
-                d = VISIBILITY_DIRECTIVES[vid] if vid < len(VISIBILITY_DIRECTIVES) else _dec_id_str(dec, cb)  # type: ignore[arg-type]
-                acnt = _dec_sint(dec, cb.sint_data, cb, use_mru=False)  # type: ignore[arg-type]
-                args = [preserved_syms[dec.decode_uniform(len(preserved_syms))] for _ in range(acnt)]
-                meta.append(VisibilityDir(d, args))
+                    dec.consume_freq(7, 8, 8)
+                    vid = cb.vis_dir.decode(dec)
+                    d = VISIBILITY_DIRECTIVES[vid] if vid < len(VISIBILITY_DIRECTIVES) else _dec_id_str(dec, cb)  # type: ignore[arg-type]
+                    acnt = _dec_sint(dec, cb.sint_data, cb, use_mru=False)  # type: ignore[arg-type]
+                    args = [preserved_syms[dec.decode_uniform(len(preserved_syms))] for _ in range(acnt)]
+                    meta.append(VisibilityDir(d, args))
 
-    smask = cb.sec_mask.decode(dec)
-    has_sec = [bool(smask & 4), bool(smask & 2), bool(smask & 1), bool(cb.bit_has_text.decode(dec))]
-    has_other = bool(cb.bit_has_other.decode(dec))
+        smask = cb.sec_mask.decode(dec)
+        has_sec = [bool(smask & 4), bool(smask & 2), bool(smask & 1), bool(cb.bit_has_text.decode(dec))]
+        has_other = bool(cb.bit_has_other.decode(dec))
 
     stmts: list[Statement] = list(meta)
     data_locals: list[str] = []
@@ -7818,10 +8267,41 @@ def decode_v3_range(data: bytes, *, skip_leading_bits: int = 2) -> Program:
             if op == V3_END_TEXT:
                 break
             mgrp = _V3_CTX_TO_MOVL_GROUP[prev_ctx]
-            next_ctx = _V3_HOT_TO_CTX[op]
+            next_ctx = _V3_CTX_CALL_CLEAN if (v4 and op == V4_HOT_CALL_N_ARGS) else _V3_HOT_TO_CTX[op]
             cur_i = len(items)
 
-            if op == V3_RET:
+            if v4 and op == V4_HOT_CALL_N_ARGS:
+                k = cb.call_n_args.decode(dec) + 2
+                for _ in range(k):
+                    pf = cb.push_form.decode(dec)
+                    if pf == 0:
+                        r_id = _v3_dec_reg32_push(dec, cb)
+                        cb.push_stack.append(r_id)
+                        items.append(Instruction("pushl", [RegOp(REG32_NAMES[r_id])]))
+                    elif pf == 1:
+                        ex = _dec_sym_addend(dec, cb, data_locals, preserved_syms, local_prefix, True)  # type: ignore[arg-type]
+                        cb.push_stack.append(None)
+                        items.append(Instruction("pushl", [ImmOp(ex)]))
+                    elif pf == 2:
+                        ex = _dec_sym_addend(dec, cb, data_locals, preserved_syms, local_prefix, True)  # type: ignore[arg-type]
+                        cb.push_stack.append(None)
+                        items.append(Instruction("pushl", [MemOp(disp=ex)]))
+                    elif pf == 3:
+                        cb.push_stack.append(None)
+                        items.append(Instruction("pushl", [ImmOp(IntLit(_dec_sint(dec, cb.sint_mov, cb)))]))  # type: ignore[arg-type]
+                    elif pf == 4:
+                        sw = _dec_stack_w(dec, cb)  # type: ignore[arg-type]
+                        cb.push_stack.append(None)
+                        items.append(Instruction("pushl", [MemOp(disp=None if sw == 0 else IntLit(sw * 4), base="ebp")]))
+                    else:
+                        cb.push_stack.append(None)
+                        items.append(Instruction("pushl", [_v3_dec_mem(dec, cb, data_locals, preserved_syms, local_prefix)]))
+                tgt_nm = preserved_syms[_dec_pres_sym_idx(dec, cb, len(preserved_syms), True)]  # type: ignore[arg-type]
+                items.append(Instruction("call", [LabelTargetOp(SymRef(tgt_nm))]))
+                items.append(Instruction("addl", [ImmOp(IntLit(k * 4)), RegOp("esp")]))
+                cb.last_reg32 = 0
+                _v3_stack_adj_esp(cb, k)
+            elif op == V3_RET:
                 items.append(Instruction("ret", []))
                 cb.push_stack.clear()
             elif op == V3_M_PROLOGUE_FRAME:
@@ -8489,6 +8969,20 @@ def decode_v3_range(data: bytes, *, skip_leading_bits: int = 2) -> Program:
     return Program(statements=stmts)
 
 
+def encode_v4_range(
+    prog: Program,
+    *,
+    tracker: list[float] | None = None,
+) -> tuple[bytes, int]:
+    """Encode canonicalized `Program` IR into `X86C v4` bit-level range-coded bytes."""
+    return encode_v3_range(prog, tracker=tracker, v4=True)
+
+
+def decode_v4_range(data: bytes, *, skip_leading_bits: int = 3) -> Program:
+    """Decode an `X86C v4` range-coded `.x86c` buffer back into a `Program` IR."""
+    return decode_v3_range(data, skip_leading_bits=skip_leading_bits, v4=True)
+
+
 # ============================================================================
 # 8. Public CompactResult & Adaptive Multi-Mode Container API
 # ============================================================================
@@ -8561,12 +9055,15 @@ def encode_compact_with_stats(
     micro_res = encode_micro_isa(canon_prog)
     micro_bytes = micro_res.micro_bytes
 
-    # Mode 7 (range-v3): 2-bit leading tag `10` (0x80..0xBF, zero extra header byte!)
-    # Mode 0 (range-v2): 1-bit leading tag `0`  (0x00..0x7F, zero extra header byte!)
-    # Evaluating both guarantees len(final) <= len(v2) on 100% of files!
+    # Mode 8 (range-v4): 3-bit leading tag `111` (0xE0..0xFF, zero extra header byte!)
+    # Mode 7 (range-v3): 2-bit leading tag `10`  (0x80..0xBF, zero extra header byte!)
+    # Mode 0 (range-v2): 1-bit leading tag `0`   (0x00..0x7F, zero extra header byte!)
+    # Evaluating all three guarantees len(final) <= len(v3) <= len(v2) on 100% of files!
+    range_v4_data, range_v4_idioms = encode_v4_range(canon_prog)
     range_v3_data, range_v3_idioms = encode_v3_range(canon_prog)
     range_v2_data, range_v2_idioms = encode_v2_range(canon_prog)
     candidates = [
+        (MODE_V4_RANGE, range_v4_data),
         (MODE_V3_RANGE, range_v3_data),
         (MODE_V2_RANGE, range_v2_data),
         (MODE_V2_DEFLATE, bytes([HEADER_MAGIC_V2 | MODE_V2_DEFLATE]) + _compress_deflate_raw(micro_bytes)),
@@ -8577,12 +9074,21 @@ def encode_compact_with_stats(
         ),
         (MODE_V2_RAW, bytes([HEADER_MAGIC_V2 | MODE_V2_RAW]) + micro_bytes),
     ]
-    # Tie-break prefers range-v3 over range-v2 on equal byte counts
-    _mode_prio = {MODE_V3_RANGE: 0, MODE_V2_RANGE: 1, MODE_V2_DEFLATE: 2, MODE_V2_LZMA1: 3, MODE_V2_RAW: 4}
+    # Tie-break prefers range-v4 over range-v3 over range-v2 on equal byte counts
+    _mode_prio = {
+        MODE_V4_RANGE: 0,
+        MODE_V3_RANGE: 1,
+        MODE_V2_RANGE: 2,
+        MODE_V2_DEFLATE: 3,
+        MODE_V2_LZMA1: 4,
+        MODE_V2_RAW: 5,
+    }
     best_mode, final_data = min(candidates, key=lambda item: (len(item[1]), _mode_prio.get(item[0], 9)))
     disasm = disassemble_micro_isa(micro_bytes) if include_disasm else ""
 
-    if best_mode == MODE_V3_RANGE:
+    if best_mode == MODE_V4_RANGE:
+        fused = range_v4_idioms
+    elif best_mode == MODE_V3_RANGE:
         fused = range_v3_idioms
     elif best_mode == MODE_V2_RANGE:
         fused = range_v2_idioms
@@ -8619,6 +9125,10 @@ def decode_compact(data: bytes) -> Program:
     # Fast 2-bit tag: top 2 bits == 10 (0x80..0xBF) -> Mode 7 (range-v3)
     if (hdr & 0xC0) == 0x80:
         return decode_v3_range(data, skip_leading_bits=2)
+
+    # Fast 3-bit tag: top 3 bits == 111 (0xE0..0xFF) -> Mode 8 (range-v4)
+    if (hdr & 0xE0) == 0xE0:
+        return decode_v4_range(data, skip_leading_bits=3)
 
     magic = hdr & HEADER_MAGIC_MASK
     mode = hdr & 0x07
@@ -8670,16 +9180,20 @@ def profile_compact_bits(prog: Program, *, preserve_labels: bool = False) -> dic
     total_bits = total_bytes * 8
 
     canon_prog = canonicalize_program(prog)
-    tracker = [0.0] * _PROF_NUM_CATS
-    v3_data, _ = encode_v3_range(canon_prog, tracker=tracker)
+    tracker_v4 = [0.0] * _PROF_NUM_CATS
+    v4_data, _ = encode_v4_range(canon_prog, tracker=tracker_v4)
+    tracker_v3 = [0.0] * _PROF_NUM_CATS
+    v3_data, _ = encode_v3_range(canon_prog, tracker=tracker_v3)
     v2_data, _ = encode_v2_range(canon_prog)
+    v4_bytes = len(v4_data)
     v3_bytes = len(v3_data)
     v2_bytes = len(v2_data)
+    tracker = tracker_v4 if res.mode_id == MODE_V4_RANGE else tracker_v3
 
-    # Scale tracked v3 Shannon bits proportionally if a fallback/preserve mode won
+    # Scale tracked Shannon bits proportionally if a fallback/preserve mode won
     # or if arithmetic coder rounding causes tracked Shannon bits to exceed total_bits.
     tracked_sum = sum(tracker)
-    if res.mode_id == MODE_V3_RANGE and tracked_sum <= float(total_bits):
+    if res.mode_id in (MODE_V4_RANGE, MODE_V3_RANGE) and tracked_sum <= float(total_bits):
         residual = float(total_bits) - tracked_sum
         cat_bits = {
             "text_ops": tracker[_PROF_TEXT_OPS],
@@ -8719,6 +9233,7 @@ def profile_compact_bits(prog: Program, *, preserve_labels: bool = False) -> dic
     out["mode_name"] = res.mode_name
     out["v2_bytes"] = v2_bytes
     out["v3_bytes"] = v3_bytes
+    out["v4_bytes"] = v4_bytes
     return out
 
 

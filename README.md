@@ -1,8 +1,8 @@
-# Arhitectura Sistemelor de Calcul (ASC) — Proiect `0x00`: Cod Mașină x86 Standard & Format Compact `X86C v3`
+# Arhitectura Sistemelor de Calcul (ASC) — Proiect `0x00`: Cod Mașină x86 Standard & Format Compact `X86C v4`
 
 Implementare completă, **100% fără biblioteci externe și fără biblioteci de generare/interpretare Assembly** (exclusiv Python 3 Standard Library), a unui:
-1. **Asamblor / Coder Standard x86 pe 32 de biți (sintaxa AT&T)** — generează cod mașină x86-32 identic **octet cu octet (100% byte-for-byte)** cu GNU Assembler (`as --32`), listări hexazecimale în stil `objdump -dr` și fișiere obiect **ELF32 relocabile (`.o`)** direct link-abile și executabile pe Linux cu `ld -m elf_i386` și `gcc -m32`.
-2. **Coder & Decoder fără pierderi pentru noul cod mașină compact `X86C v3`** — arhitectură pe două niveluri (**Normalizare Canonică de Cod Mașină + MicroISA** și **Range Coder Aritmetic pe Biți cu 4 Piloni de Modelare Contextuală Generală + Container Anti-Regresie**, fără fraze memorate pe setul de antrenament), care atinge **2.472x compresie față de codul mașină standard** (**13.21 biți/instrucțiune**, **0 fișiere expandate**) pe cele 90 de programe oficiale și **2.478x** (**16.30 biți/instrucțiune**) pe cele 16 programe sintetice nevăzute, cu reconstrucție **100% byte-exactă**.
+1. **Asamblor / Coder Standard x86 pe 32 de biți (sintaxa AT&T)** — generează cod mașină x86-32 identic **octet cu octet (100% byte-for-byte)** cu GNU Assembler (`as --32`) pe toate cele **126 / 126** de programe (`90` oficiale + `16` sintetice ascunse + `20` cazuri edge-case), listări hexazecimale în stil `objdump -dr` și fișiere obiect **ELF32 relocabile (`.o`)** direct link-abile și executabile pe Linux cu `ld -m elf_i386` și `gcc -m32`.
+2. **Coder & Decoder fără pierderi pentru noul cod mașină compact `X86C v4`** — arhitectură pe două niveluri (**Normalizare Canonică + MicroISA** și **Range Coder Aritmetic pe Biți cu Modele Contextuale de Ordin 2/3, Fuziune CDECL Multi-Arg, MRU de Memorie, Tiny Direct & Container Anti-Regresie**, fără fraze memorate), care atinge **2.481x compresie față de codul mașină standard** (**13.16 biți/instrucțiune**, **0 regresii**) pe cele 90 de programe oficiale, **2.482x** (**16.27 biți/instrucțiune**) pe cele 16 programe sintetice nevăzute și **3.266x** (**11.04 biți/instrucțiune**) pe cele 20 de cazuri edge-case, cu reconstrucție **100% byte-exactă**.
 
 ---
 
@@ -19,27 +19,25 @@ Implementare completă, **100% fără biblioteci externe și fără biblioteci d
 
 ---
 
-## Rezumatul Rezultatelor Verificate (`X86C v3`)
+## Rezumatul Rezultatelor Verificate (`X86C v4`)
 
-| Criteriu de Evaluare | Setul Oficial (`90` programe) | Setul Sintetic Hidden (`16` programe) | Total (`106` programe) |
+| Criteriu de Evaluare | Setul Oficial (`90` programe) | Setul Sintetic Hidden (`16` programe) | Edge Cases (`20` programe) |
 | :--- | :---: | :---: | :---: |
-| **Echivalență byte-for-byte cu GNU `as --32`** (`.text`, `.data`, `.rodata`, `.bss`, relocări ELF32) | **90 / 90 (100%)** | **16 / 16 (100%)** | **106 / 106 (100%)** |
-| **Decodare `X86C v3` fără pierderi** (`Cod Mașină` + `ASM -> GNU as --32 ELF32` byte-exact) | **90 / 90 (100%)** | **16 / 16 (100%)** | **106 / 106 (100%)** |
-| Regresii față de `v2` / Fișiere expandate peste standard | **0 / 90** | **0 / 16** | **0 / 106** |
-| Dimensiune sursă AT&T Assembly (`.asm`) | `54,018 B` | `13,854 B` | `67,872 B` |
-| Dimensiune obiecte relocabile ELF32 (`.o`) | `82,808 B` | `15,612 B` | `98,420 B` |
-| Dimensiune cod mașină standard `.text` | `7,270 B` | `1,907 B` | `9,177 B` |
-| Dimensiune payload standard (`.text + .data + .rodata`) | `9,429 B` | `2,661 B` | `12,090 B` |
-| Dimensiune Layer-1 `X86C` MicroISA brut (necomprimat) | `8,728 B` | `2,612 B` | `11,340 B` |
-| Dimensiune anterioară `.x86c` (`v1` → `v2`) | `6,930 B` → `3,982 B` | `2,569 B` → `1,157 B` | `9,499 B` → `5,139 B` |
-| **Dimensiune finală cod mașină compact `.x86c` (`v3`)** | **`3,814 B`** | **`1,074 B`** | **`4,888 B`** |
-| **Raport de compresie `Standard Payload / .x86c`** | **`2.472x` (`-59.55%`)** | **`2.478x` (`-59.64%`)** | **`2.473x` (`-59.57%`)** |
-| **Raport de compresie `Standard .text / .x86c`** | **`1.906x` (`-47.54%`)** | **`1.776x` (`-43.68%`)** | **`1.877x` (`-46.74%`)** |
-| **Raport de compresie `Sursă .asm / .x86c`** | **`14.163x` (`-92.94%`)** | **`12.899x` (`-92.25%`)** | **`13.885x` (`-92.80%`)** |
-| **Raport de compresie `Obiect ELF32 .o / .x86c`** | **`21.712x` (`-95.39%`)** | **`14.536x` (`-93.12%`)** | **`20.135x` (`-95.03%`)** |
-| Densitate (`.x86c` program complet vs `.text` standard) | **`13.21 biți/instr`** vs `25.18 b/instr` | **`16.30 biți/instr`** vs `28.95 b/instr` | **`13.78 biți/instr`** |
+| **Echivalență byte-for-byte cu GNU `as --32`** (`.text`, `.data`, `.rodata`, `.bss`, relocări ELF32) | **90 / 90 (100%)** | **16 / 16 (100%)** | **20 / 20 (100%)** |
+| **Decodare `X86C v4` fără pierderi** (`Cod Mașină` + `ASM -> GNU as --32 ELF32` byte-exact) | **90 / 90 (100%)** | **16 / 16 (100%)** | **20 / 20 (100%)** |
+| Regresii față de `v3` / `v2` / Fișiere expandate peste standard | **0 / 90** | **0 / 16** | **0 / 20** |
+| Dimensiune sursă AT&T Assembly (`.asm`) | `54,018 B` | `13,854 B` | `73,141 B` |
+| Dimensiune obiecte relocabile ELF32 (`.o`) | `82,808 B` | `15,612 B` | `34,016 B` |
+| Dimensiune cod mașină standard `.text` | `7,270 B` | `1,907 B` | `10,751 B` |
+| Dimensiune payload standard (`.text + .data + .rodata`) | `9,429 B` | `2,661 B` | `13,192 B` |
+| Evoluție `.x86c` (`v1` → `v2` → `v3` → **`v4`**) | `6,930 B` → `3,982 B` → `3,814 B` → **`3,800 B`** | `2,569 B` → `1,157 B` → `1,074 B` → **`1,072 B`** | `—` → `4,750 B` → `4,072 B` → **`4,039 B`** |
+| **Raport de compresie `Standard Payload / .x86c`** | **`2.481x` (`-59.70%`)** | **`2.482x` (`-59.71%`)** | **`3.266x` (`-69.38%`)** |
+| **Raport de compresie `Standard .text / .x86c`** | **`1.913x` (`-47.73%`)** | **`1.779x` (`-43.79%`)** | **`2.662x` (`-62.43%`)** |
+| **Raport de compresie `Sursă .asm / .x86c`** | **`14.215x` (`-92.97%`)** | **`12.924x` (`-92.26%`)** | **`18.109x` (`-94.48%`)** |
+| **Raport de compresie `Obiect ELF32 .o / .x86c`** | **`21.792x` (`-95.41%`)** | **`14.563x` (`-93.13%`)** | **`8.422x` (`-88.13%`)** |
+| Densitate (`.x86c` program complet vs `.text` standard) | **`13.16 biți/instr`** vs `25.18 b/instr` | **`16.27 biți/instr`** vs `28.95 b/instr` | **`11.04 biți/instr`** vs `29.38 b/instr` |
 
-> **Generalizare reală (zero overfitting):** Raportul de compresie pe cele 16 programe sintetice nevăzute (**`2.478x`**, `1,074 B` vs `2,661 B`, `-59.64%`) este **chiar mai mare** decât pe cele 90 de programe oficiale (**`2.472x`**, `3,814 B` vs `9,429 B`, `-59.55%`), cu **0 regresii față de `v2`** și **0 fișiere expandate din 106**. Întreaga colecție de 90 de fișiere `.x86c` (`3,814 B`) este cu **47.54% mai mică decât secțiunea `.text` brută singură (`7,270 B`)**, păstrând complet `.text`, `.data`, `.rodata`, `.bss`, șirurile UTF-8, simbolurile globale/ascunse/externe și relocările ELF32!
+> **Generalizare reală (zero overfitting):** Raportul de compresie pe cele 16 programe sintetice nevăzute (**`2.482x`**, `1,072 B` vs `2,661 B`, `-59.71%`) este **mai mare** decât pe cele 90 de programe oficiale (**`2.481x`**, `3,800 B` vs `9,429 B`, `-59.70%`), iar pe cele 20 de cazuri edge-case atinge **`3.266x`** (`4,039 B` vs `13,192 B`), cu **0 regresii** din **126** de programe!
 
 ---
 
@@ -82,19 +80,19 @@ Proiectul este organizat modular în pachetul `src/`, în jurul unei reprezentă
 - **Fidelitate 100% față de GNU `as --32`**: optimizarea `moffs32` (`A0..A3`), prioritizarea `83 /r ib` față de formele scurte de acumulator când constanta încape în `[-128, 127]`, `(%esp)` cu SIB `0x24`, `(%ebp)` cu `mod=01 disp8=0`, `(,%idx,scale)` cu `mod=00 base=101 disp32`, prefixe `0x66` (16 biți) și segmente (`%fs:`/`%gs:`), `xchgl %eax, %reg` (`90+r`), `imull` 1/2/3 operanzi, deplasări/rotații (`$1`/`$imm8`/`%cl`), `bsfl`/`bsrl`/`popcntl`/`bt*`/`cpuid`, `rep`/`repe`/`repne` + operații pe șiruri, **x87 FPU** și **SSE/SSE2**.
 - **Scriitor ELF32 Relocabil (`src/elf32.py`)**: emite direct fișiere `ET_REL` / `EM_386` cu `.text`, `.data`, `.rodata`, `.bss`, `.symtab`, `.strtab`, `.shstrtab`, `.rel.text`, `.rel.data`, `.rel.rodata`, vizibilitate `STV_HIDDEN` și relocări `R_386_32` / `R_386_PC32`.
 
-### 3. Formatul de Cod Mașină Compact `X86C v3` (`src/compact_isa.py`, `src/compact_codec.py`)
-Formatul `.x86c` atinge **13.21 biți/instrucțiune** (întregul program: cod + date + șiruri + simboluri) printr-o arhitectură generală, fără memorarea niciunei fraze din setul de date, bazată pe normalizare canonică + **4 piloni de compresie aritmetică pe biți** și **garanție matematică anti-regresie**:
+### 3. Formatul de Cod Mașină Compact `X86C v4` (`src/compact_isa.py`, `src/compact_codec.py`)
+Formatul `.x86c` atinge **13.16 biți/instrucțiune** (pe setul oficial) și **11.04 biți/instrucțiune** (pe `edge_cases/`) printr-o arhitectură generală, fără fraze memorate, bazată pe normalizare canonică + modele aritmetice pe biți `v3`/`v4` și **garanție matematică anti-regresie**:
 
 1. **Normalizare Canonică de Cod Mașină (implicit, `preserve_labels=False`)**:
-   - Simbolurile **globale** (`.globl`), **ascunse** (`.hidden`) și **externe** (`printf`, `scanf`, `puts`, `logf`, `sqrtf`, `expf` etc.) sunt păstrate 100% verbatim; etichetele locale referite primesc ID-uri canonice (`L0`, `L1`, ...), etichetele nefolosite sunt eliminate, iar constantele `.equ`/`=` și expresiile pure sunt pliate exact (garantând **100% același cod mașină ELF32**). Flag-ul `--preserve-labels` rămâne disponibil opțional.
-2. **Pilonul 1 — Flux `.text` fără etichete redundante & 16 contexte Markov**:
-   - Elimină opcode-urile de etichetă locală pentru salturile pure intra-`.text`, codificând țintele direct prin pool MRU de 12 sloturi + delta relativ cu semn pe instrucțiuni; introduce 16 contexte Markov (inclusiv `_V3_CTX_RET`, `_V3_CTX_EXIT`, `_V3_CTX_PROLOGUE`), promovează `ret` și `decl %r; jne` în opcode-uri „hot”, condiționează `cc4` de tipul comparației precedente (`cmpl`/`testl`/`ucomis*`) și `movl_form` de contextul precedent.
-3. **Pilonul 2 — Model General PPM de Ordin 2/1 pentru Șiruri `.rodata` UTF-8**:
-   - `V3PPMCharModel` bazat exclusiv pe fonotactica generală latină/română/engleză și sintaxă C, codificare compactă pentru diacritice UTF-8 pe 2 octeți (`ăâîșțĂÂÎȘȚ`), tokenizare ISO C pentru specificatori `printf` (`%d`, `%u`, `%ld`, `%s`, `\n` etc.) și poartă LZ activată doar când istoricul depășește `8 B`.
-4. **Pilonul 3 — Dataflow Registre, Stivă Shadow LIFO pentru `popl`, Imediați pe Roluri & `.data` Adaptiv**:
-   - Predicție RAW `last_reg32` (inclusiv rezultat implicit `%eax` după `call`/`mull`/`divl`/`cltd`), stivă shadow LIFO pe `%esp` care prezice `popl` în ~1 bit, 4 modele dedicate de imediați după rol (`cmp`/`arith`/`mov`/`disp`) + model de deplasări, și codificare adaptivă cu 4 moduri (Raw / Delta / Stride Constant / RLE) pentru vectorii numerici `.data` + IEEE-754 pe biți.
-5. **Pilonul 4 — Template LZ77 Parametrizat, `StickyAdaptiveModel` & Container Anti-Regresie Compatibil Invers**:
-   - Indicator compact pentru `.globl main`, potriviri LZ77 parametrizate pe șabloane de instrucțiuni (cu 1 operand modificat), localitate pe simboluri de date (`{same, +1, -1, other}`), etichetă de 2 biți `10` fără octet suplimentar pentru `range-v3` (`HEADER_MAGIC_V3 = 0xD8`), selecție deterministă strict minimă între `v3`, `v2` și fallback-uri (garantând `len(v3) <= len(v2)` pe **100%** din fișiere) + compatibilitate inversă completă în decodor pentru fișiere `v1`, `v2` și `v3` + API de profilare `profile_compact_bits()` pe 8 categorii.
+   - Simbolurile globale (`.globl`), ascunse (`.hidden`) și externe (`printf`, `scanf`, `puts`, etc.) sunt păstrate verbatim; etichetele locale devin ID-uri canonice (`L0`, `L1`, ...), etichetele nefolosite dispar, iar constantele `.equ`/`=` se pliază exact. Flag-ul `--preserve-labels` rămâne disponibil opțional.
+2. **Optimizări `v3` păstrate**: eliminare etichete locale intra-`.text` (pool MRU de 12 ținte), 16 contexte Markov, `V3PPMCharModel` pentru șiruri UTF-8 cu diacritice românești, predicție RAW `last_reg32`, stivă shadow LIFO pe `%esp` pentru `popl`, 4 roluri `sint_imm`, 4 moduri `.data` (Raw / Delta / Stride / RLE) și Template Instruction LZ77.
+3. **Optimizări noi `X86C v4` (`range-v4`, tag de 3 biți `111` / `0xE0..0xFF`)**:
+   - **Fuziune Hot CDECL multi-argument (`V4_HOT_CALL_N_ARGS`)**: fuzionează secvențe de `N` instrucțiuni `pushl` (`N=2..8`) + `call fn` + `addl $(4*N), %esp` într-un singur opcode Level-1, eliminând complet `addl %esp`.
+   - **Model Markov Order-2 (`V4Order2OpcodeModel`)**: combină contextul Order-2 `(prev2, prev1)` cu Order-1 și frecvența globală pe fișier.
+   - **Modul „Tiny Direct” (`bit_is_tiny`)**: sare peste antetul complet de secțiuni/simboluri pentru programe scurte `.text`-only (`<= 13` instrucțiuni, `.globl main`).
+   - **MRU de memorie (6 sloturi)**: codează adresele locale/indexate repetate (`-4(%ebp)`, `8(%ebp)`, `(%edi,%edx,4)`) cu ~1.5–2 biți.
+   - **Model Order-3 pentru `.rodata` (`V4PPMCharModel`)** și **mod puteri ale lui 2 (`1 << k`)** pentru vectorii numerici `.data`.
+   - **Container adaptiv anti-regresie**: alege determinist strict minimul dintre `range-v4`, `range-v3`, `range-v2`, `deflate-v2`, `lzma1-v2` și `raw-v2` (garantând `len(final) <= len(v3) <= len(v2)` pe **100%** din fișiere), păstrând compatibilitatea inversă completă în decodor pentru `v1`, `v2`, `v3` și `v4`.
 
 ---
 
@@ -227,7 +225,7 @@ Apoi deschideți `http://127.0.0.1:8000` (se deschide automat fără `--no-brows
 - **Decodare (`.x86c` → `.asm` + Verificare)**: încărcare de pe disc a oricărui `.x86c` (inclusiv din `out/compact/`), reconstrucție AT&T `.asm`, verificare live byte-for-byte față de sursa originală și descărcare `.asm`/`.o`/`.bin`.
 - **Explorator 90 Programe**: tabel filtrabil cu toate cele 90 de programe oficiale (dimensiuni, raport, biți/instr) și deschidere cu un click în tab-ul de codare.
 
-### 8. Rularea Suitei Automate de Teste (`34` teste unitare, de integrare, Web UI, execuție OS și audit AST)
+### 8. Rularea Suitei Automate de Teste (`35` teste unitare, de integrare, Web UI, execuție OS și audit AST)
 ```bash
 python3 -m unittest discover -s tests -p "test_*.py" -v
 ```

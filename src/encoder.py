@@ -1028,28 +1028,22 @@ class _Assembler:
                     external_or_cross = True
 
             is_long = self.branch_is_long.get(stmt_idx, False) or external_or_cross
-            promoted = False
 
             if not is_long:
-                # Optimistic short branch: 2 bytes (+ prefixes)
+                # Optimistic short branch: 2 bytes (+ prefixes).
+                # Do NOT promote mid-pass against stale `prev_label_locs`: record
+                # this candidate and check reachability after the pass finishes so
+                # `cur_off` and `target_off` always come from the same layout pass.
                 short_len = len(ext_prefixes) + 2
+                opc = 0xEB if jcc_code is None else (0x70 + jcc_code)
                 if tloc is not None and tloc[0] == cur_sec:
                     target_off = (tloc[1] if tsym else 0) + tadd
                     rel = target_off - (cur_off + short_len)
-                    if not (-128 <= rel <= 127):
-                        is_long = True
-                        promoted = True
-                    else:
-                        opc = 0xEB if jcc_code is None else (0x70 + jcc_code)
+                    if -128 <= rel <= 127:
                         return (bytes(ext_prefixes) + bytes([opc, rel & 0xFF]), [], False)
-                else:
-                    # Forward intra-file label not yet positioned in Pass 1: keep 2-byte placeholder
-                    opc = 0xEB if jcc_code is None else (0x70 + jcc_code)
-                    return (bytes(ext_prefixes) + bytes([opc, 0]), [], False)
+                return (bytes(ext_prefixes) + bytes([opc, 0]), [], (stmt_idx, cur_sec, cur_off, short_len, tsym, tadd))
 
-            if promoted:
-                self.branch_is_long[stmt_idx] = True
-            elif external_or_cross:
+            if external_or_cross:
                 self.branch_is_long[stmt_idx] = True
 
             # Long branch: `E9 rel32` (5 bytes) or `0F 8x rel32` (6 bytes)
@@ -1060,10 +1054,10 @@ class _Assembler:
                 # Intra-section defined target (GNU `as` resolves `jmp`/`jcc` even to `.globl` symbols!)
                 target_off = (tloc[1] if tsym else 0) + tadd
                 rel32 = target_off - (cur_off + insn_len)
-                return (bytes(ext_prefixes) + hdr_bytes + struct.pack("<i", rel32), [], promoted)
+                return (bytes(ext_prefixes) + hdr_bytes + struct.pack("<i", rel32), [], False)
 
             if not external_or_cross and allow_unresolved:
-                return (bytes(ext_prefixes) + hdr_bytes + b"\x00\x00\x00\x00", [], promoted)
+                return (bytes(ext_prefixes) + hdr_bytes + b"\x00\x00\x00\x00", [], False)
 
             # Emit R_386_PC32 relocation
             assert tsym is not None
@@ -1087,7 +1081,7 @@ class _Assembler:
             return (
                 bytes(ext_prefixes) + hdr_bytes + struct.pack("<i", addend_in_place),
                 [rel_entry],
-                promoted,
+                False,
             )
 
         if mnem in LOOP_REL8_OPS:
@@ -2030,6 +2024,7 @@ class _Assembler:
         relocations: list[RelocationEntry] = []
         listing: list[ListingItem] = []
         any_promoted = False
+        short_branches: list[tuple[int, str, int, int, str | None, int]] = []
 
         for stmt_idx, st in enumerate(self.program.statements):
             if isinstance(st, SectionDir):
@@ -2205,7 +2200,9 @@ class _Assembler:
                     live_equs,
                     allow_unresolved,
                 )
-                if promoted:
+                if isinstance(promoted, tuple):
+                    short_branches.append(promoted)
+                elif promoted:
                     any_promoted = True
                 sec_bufs[cur_sec].extend(ibytes)
                 sec_offs[cur_sec] += len(ibytes)
@@ -2225,6 +2222,21 @@ class _Assembler:
                     )
             else:
                 raise EncodeError(f"Unknown IR Statement node: {st!r}")
+
+        # Evaluate short-branch reachability only after the entire pass finishes,
+        # so `b_off` and `live_labels` always reflect the exact same layout pass.
+        for b_idx, b_sec, b_off, b_len, b_sym, b_add in short_branches:
+            if b_sym is None:
+                target_off = b_add
+            else:
+                bloc = self._lookup_sym_loc(b_sym, b_sec, b_off, live_labels)
+                if bloc is None or bloc[0] != b_sec:
+                    continue
+                target_off = bloc[1] + b_add
+            rel = target_off - (b_off + b_len)
+            if not (-128 <= rel <= 127):
+                self.branch_is_long[b_idx] = True
+                any_promoted = True
 
         return (
             sec_bufs,

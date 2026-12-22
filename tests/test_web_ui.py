@@ -319,8 +319,8 @@ class TestWebUI(unittest.TestCase):
         self.assertEqual(st_diff, 200)
         self.assertFalse(dec_diff["matches_original"])
 
-        # Invalid X86C header byte (0xFF is neither MSB=0, V1=0xC8, nor V2=0xD0)
-        bad_hdr_b64 = base64.b64encode(b"\xff\xde\xad\xbe\xef").decode("ascii")
+        # Invalid X86C header byte (0xC3 is in reserved 0xC0..0xC7, neither range-v2/v3/v4 nor V1/V2/V3 magic)
+        bad_hdr_b64 = base64.b64encode(b"\xc3\xde\xad\xbe\xef").decode("ascii")
         st_bad, err_bad = self._request_json(
             "POST",
             "/api/decode",
